@@ -1,5 +1,26 @@
 # GPU image validation
 
+## Publication refresh,2026-12-09
+
+PUBLISH-002 rebuilds the ordinary stock target (no experimental Mesa layer).
+Affected source/version/WSL-isolation tests:26 with one platform-specific skip;
+checker tests:18 pass. The rebuilt image passes all8 isolated real no-GPU stock
+gates: boot, protected/non-root files, stock CPU transcode, discovery, restart
+hooks, restart, graceful stop and mismatched-stock refusal. One initial host
+controller failed because console redirection locked its own `.log` destination;
+the corrected distinct console/report paths pass, not a server retry fix.
+Current checker1.1.3 includes bounded partial timeout evidence and sufficient
+temporal-filter fixture headroom without relaxing the decoded-frame gate.
+The rebuilt image also repeats the isolated PNG negative/positive ABI gate
+(exit6 without scoped preload, exit0 with it), byte-verifies protected files,
+and proves UID99 retains synthetic device GID65432 with an actual device open.
+The test-writable predicate remains false despite successful open; it is not
+used as the access oracle. These are native ABI/group tests, not GPU playback.
+Native Linux RX5500's independently installed12PASS/1UNSUPPORTED pipeline
+result is retained in GPU_TEST_RESULTS.md, not inferred from this CPU rebuild.
+WSL examples are explicit opt-in and existing Linux/Unraid defaults unchanged.
+User requests updating upstream PR1 only; Ken retains Docker Hub publication.
+
 ## Current default — blank VERSION, GPU-UPSTREAM-004
 
 The user refined the earlier review policy: VERSION is blank/unset by default.
@@ -214,6 +235,22 @@ recording interrupted, appdata migrated or host GPU driver changed.
   availability is bounded by the host kernel/driver, codec and selected plugin.
 
 ## Observer corrections retained
+
+### Windows-hosted WSL / checker1.1.1 qualification2026-12-06
+
+The explicit Windows226 profile is qualified separately from native Linux/
+Unraid. RTX2060 CUDA/NVENC executes15 pipelines (14PASS/AV1 unsupported);
+D3D12 VAAPI executes13 (6PASS/4FAIL/3UNSUPPORTED). Native Windows D3D12VA MPEG2
+hardware frames pass separately; WSL MPEG2 profile rejection, GPU VPP crashes
+and HEVC timeout remain explicit. Actual normal-manager plugins, Non-Pro and
+Chrome/WebKit qualify advertised NVENC routes and safe VAAPI encode-only
+fallback, with stock hashes, settings, tuner release and final idle verified.
+26 container/update/WSL tests (one host-platform skip) and15 portable/packaged
+checker tests pass. Checker-only image111 matches installed source bytes;
+legacy Dockerfile/rootfs/Compose/Unraid defaults are unchanged. See repository
+`artifacts/results/GPU-CHECK-002/{RESULT.md,QUALIFICATION.json}` and sibling
+container `artifacts/results/STOCK-011/{RESULT.md,FINAL_STATE.json}`. This does
+not promote earlier interrupted attempts, AMD, other cards or publication.
 
 An initial runtime fixture was created as root and checked stale Docker health
 before a new JVM PID. The corrected test creates plugin-owned fixture files as

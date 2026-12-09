@@ -1,4 +1,27 @@
-# Completed Intel / NVIDIA qualification
+# Completed scoped Intel / NVIDIA / AMD qualification
+
+## Publication update,2026-12-09
+
+Subsequent stock-server/plugin commissioning expands the measured scope below;
+it does not qualify every advertised driver entrypoint. Plugins remain normal
+SageTV manager add-ons, not bundled image replacements.
+
+| Additional scope | Recorded result and limits |
+| --- | --- |
+| Native Linux RX5500 | Dedicated Ubuntu GPU image, Mesa26.2.4/radeonsi: packaged checker1.1.3 passes12 pipelines; AV1 encode unsupported. Actual source decode/filter/encode, measured in-place high/low/recovery and Non-Pro/Chromium/WebKit consumers pass supported rows. |
+| Native Windows Intel | UHD770/ArcA750 stock SageTV plus plugins: supported QSV output/filter/audio/caption/seek and Non-Pro/browser rows qualified. HEVC reset, VAOn12 and production in-place QSV limitations remain explicit. This is plugin compatibility evidence, not a Linux Docker test. |
+| Native Windows NVIDIA/AMD | RTX2060 NVENC and RX5500 AMF supported native output, measured rate and consumer rows qualified through stock plugins. Not a claim of universal D3D12, GPU-only filtering or all driver support. |
+| Windows WSL2 NVIDIA | Explicit opt-in WSL profile: NVDEC/NVENC checker14PASS/1UNSUPPORTED and supported plugin/Non-Pro/browser recorded/growing consumers. D3D12 VAAPI is separately6PASS/4FAIL/3UNSUPPORTED, not an NVENC alias. |
+| Windows WSL2 RX5500 | Explicit opt-in D3D12 VAAPI profile with supported H264 encode/consumer and measured profile-specific rate follow-up. Checker retains6PASS/4FAIL/3UNSUPPORTED; HEVC, MPEG2 decode and GPU VPP failures are not passed by software fallback. |
+
+Owning scoped records: GPU-CHECK-003/004, STOCK-011/012/013/015,
+MIM-INTEL-WIN-001, MIM-AMD-WIN-001/002, MIM-AMD-WSL-001/002,
+MIM-AMD-LINUX-001 and MIM-WIN-004, plus their corresponding Android/Web tasks.
+The Windows test host has unresolved hypervisor crashes, including an OS-only
+failure without a running guest. STOCK-016/017 experimental Mesa/MPEG2 work is
+ON HOLD; its candidate is not included or production-qualified by this update.
+Native Linux/Unraid image defaults remain unchanged. The earlier exact-version
+matrices below retain their original scope and are not silently reassigned.
 
 Consolidated2026-12-05 for the upstream GPU-image review. These are measured
 development qualifications, not promises that every card, host, release,
