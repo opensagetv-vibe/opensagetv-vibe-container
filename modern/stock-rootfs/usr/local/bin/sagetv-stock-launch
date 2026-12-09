@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Container process integration only; does not edit the stock launcher/JAR.
+# Keep plugin StageCleaner and presage hooks from the official launch contract.
+set -euo pipefail
+cd "${SAGETV_HOME:-/opt/sagetv/server}"
+# Stock uses these one-shot files to request a new JVM after a plugin update.
+# The outer supervisor performs the restart; consume the request before launch
+# so stale markers cannot be mistaken for a new request by Core or plugins.
+rm -f -- restart restartsvc
+[[ "${JAVA_MEM_MB:-2048}" =~ ^[0-9]+$ ]] || { echo 'Invalid JAVA_MEM_MB' >&2; exit 30; }
+if [[ -e stageddeletes.txt || -e stagedrenames.txt ]]; then
+  "$JAVA_HOME/bin/java" -cp Sage.jar sage.plugin.StageCleaner
+fi
+shopt -s nullglob
+for hook in presage??*; do [[ ! -f "$hook" ]] || "./$hook"; done
+# StageCleaner/pre-start hooks can change files after entrypoint verification.
+# Recheck before loading the application so a staged Core update cannot silently
+# bypass the pinned-stock contract. Add-on files and the provider bridge remain
+# outside this protected upstream set.
+sha256sum --quiet --check /usr/local/share/sagetv-stock/protected.sha256 || {
+  echo 'Plugin staging changed protected stock files; refusing application launch.' >&2
+  exit 31
+}
+classpath='Sage.jar:/'
+for jar in JARs/*.jar; do classpath="$classpath:$jar"; done
+printf '%s' "$$" > "${PIDFILE:-/tmp/sagetv.pid}"
+# JAVAOPTS is an explicitly administrator-supplied list, never evaluated as
+# shell code. No plugins/classes are injected into the classpath by the image.
+read -r -a java_options <<< "${JAVAOPTS:-}"
+# The official ImageLoader embeds libpng1.2 with unversioned exports. Modern
+# font libraries can introduce global libpng16 before the first STV image is
+# decoded; mixing their structs/functions can abort the entire stock JVM.
+# Give the UNMODIFIED, hash-verified upstream loader first symbol ownership.
+# This is process-loader integration, not a rebuilt/replaced native library.
+# Apply only after StageCleaner/hooks/hash checks, and preserve explicit admin
+# preloads. Native/PNG and real remote-STV gates qualify this separately from
+# a TCP-only startup pass; this does not claim to repair upstream PNG bugs.
+export LD_PRELOAD="$PWD/libImageLoader.so${LD_PRELOAD:+:$LD_PRELOAD}"
+exec "$JAVA_HOME/bin/java" -Djava.awt.headless=true "-Xmx${JAVA_MEM_MB:-2048}m" \
+  "${java_options[@]}" -cp "$classpath" sage.Sage 0 0 x 'sagetv Sage.properties'

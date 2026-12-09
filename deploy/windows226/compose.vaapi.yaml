@@ -1,0 +1,12 @@
+# Explicit WSL226-only addition to compose.yaml; not a native Linux default.
+# GIDs were independently observed on this host (video44/render992).
+services:
+  sagetv:
+    devices:
+      - /dev/dri/card0:/dev/dri/card0
+      - /dev/dri/renderD128:/dev/dri/renderD128
+    group_add: ["44", "992"]
+    environment:
+      LIBVA_DRIVER_NAME: d3d12
+      GALLIUM_DRIVER: d3d12
+      MESA_D3D12_DEFAULT_ADAPTER_NAME: NVIDIA

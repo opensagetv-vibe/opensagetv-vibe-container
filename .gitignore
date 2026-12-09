@@ -13,3 +13,5 @@ artifacts/downloads/*
 output/
 __pycache__/
 *.py[cod]
+config/*.local.json
+config/ssh_known_hosts.local

@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>sagetv-stock-u26-gpu-j11</Name>
+  <Repository>ghcr.io/opensagetv-vibe/opensagetv-vibe-server:u26-gpu-j11-stock</Repository>
+  <Registry>https://github.com/opensagetv-vibe/opensagetv-vibe-container</Registry>
+  <Network>br0</Network>
+  <MyIP/>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/opensagetv-vibe/opensagetv-vibe-container/issues</Support>
+  <Project>https://github.com/OpenSageTV/sagetv-linux</Project>
+  <Overview>Unmodified official SageTV 9.2.17 on Ubuntu 26/Java 11. No image-installed add-ons. Use SageTV Detailed Setup / Plugins for FFmpeg, XMLTV, Client Extension and optional MCP. Separate new appdata; no automatic Vibe migration.</Overview>
+  <Category>MediaServer:Video</Category>
+  <Requires>Linux amd64. Load the checksummed offline image first. Intel/AMD require mapped /dev/dri; NVIDIA requires the host driver and container runtime. Hardware support depends on device/driver; FFmpeg plugin owns software fallback.</Requires>
+  <Config Name="SageTV Appdata Path" Target="/opt/sagetv" Default="/mnt/user/appdata/sagetv-stock-u26-gpu-j11" Mode="rw" Description="Separate stock appdata; never point at the Vibe or production installation." Type="Path" Display="always" Required="true"/>
+  <Config Name="Media Path" Target="/var/media" Default="/mnt/user/sagemedia" Mode="rw" Type="Path" Display="always" Required="true"/>
+  <Config Name="Extra Media Path" Target="/var/mediaext" Default="/mnt/user/media/videos" Mode="rw" Type="Path" Display="advanced" Required="false"/>
+  <Config Name="TV Path" Target="/var/tv" Default="/mnt/user/media/tv" Mode="rw" Type="Path" Display="advanced" Required="false"/>
+  <Config Name="Intel/AMD GPU" Target="/dev/dri" Default="/dev/dri" Mode="rw" Description="Optional render devices; remove for software-only operation." Type="Device" Display="always" Required="false"/>
+  <Config Name="NVIDIA GPU UUID" Target="NVIDIA_VISIBLE_DEVICES" Default="void" Description="Optional: select the host GPU UUID and enable the NVIDIA runtime in Extra Parameters. Leave void otherwise." Type="Variable" Display="advanced" Required="false"/>
+  <Config Name="NVIDIA Driver Capabilities" Target="NVIDIA_DRIVER_CAPABILITIES" Default="compute,video,utility" Description="Includes video libraries for hardware transcoding when NVIDIA device injection is enabled." Type="Variable" Display="advanced" Required="false"/>
+  <Config Name="SageTV Service" Target="42024" Default="42024" Mode="tcp" Type="Port" Display="always" Required="true"/>
+  <Config Name="MediaServer" Target="7818" Default="7818" Mode="tcp" Type="Port" Display="advanced" Required="true"/>
+  <Config Name="Discovery" Target="8270" Default="8270" Mode="udp" Type="Port" Display="advanced" Required="true"/>
+  <Config Name="Extender Discovery" Target="31100" Default="31100" Mode="udp" Type="Port" Display="advanced" Required="true"/>
+  <Config Name="MiniClient" Target="31099" Default="31099" Mode="tcp" Type="Port" Display="advanced" Required="true"/>
+  <Config Name="Extender Boot" Target="16867" Default="16867" Mode="udp" Type="Port" Display="advanced" Required="false"/>
+  <Config Name="Extender Boot Transfer" Target="16869" Default="16869" Mode="udp" Type="Port" Display="advanced" Required="false"/>
+  <Config Name="Extender Control" Target="16881" Default="16881" Mode="udp" Type="Port" Display="advanced" Required="false"/>
+  <Config Name="Optional Web Plugin" Target="8080" Default="8080" Mode="tcp" Description="Only responds when a web plugin is installed and enabled." Type="Port" Display="advanced" Required="false"/>
+  <Config Name="Timezone" Target="TZ" Default="America/Chicago" Type="Variable" Display="always" Required="true"/>
+  <Config Name="User ID" Target="PUID" Default="99" Type="Variable" Display="advanced" Required="true"/>
+  <Config Name="Group ID" Target="PGID" Default="100" Type="Variable" Display="advanced" Required="true"/>
+  <Config Name="Java Heap MB" Target="JAVA_MEM_MB" Default="2048" Type="Variable" Display="always" Required="true"/>
+</Container>

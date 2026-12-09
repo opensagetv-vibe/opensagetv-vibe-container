@@ -9,6 +9,8 @@
 !artifacts/
 artifacts/*
 !artifacts/sagetv-server-x86_64.tar.gz
+!artifacts/stock/
+!artifacts/stock/**
 !artifacts/ffmpeg-mim/
 !artifacts/ffmpeg-mim/**
 !artifacts/xmltv/

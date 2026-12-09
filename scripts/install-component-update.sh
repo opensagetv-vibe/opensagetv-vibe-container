@@ -23,6 +23,13 @@ case "$component" in core|xmltv|tmdb|comskip) ;; *) echo "ERROR: invalid compone
 
 server="$appdata/server"
 [[ -d "$server" ]] || { echo "ERROR: SageTV server appdata not found: $server" >&2; exit 4; }
+[[ ! -e "$server/.stock-container" ]] || {
+  echo 'Stock lane refuses legacy component injection; use SageTV plugin manager.' >&2; exit 4;
+}
+if docker inspect "$container" >/dev/null 2>&1 && \
+   [[ "$(docker inspect "$container" --format '{{index .Config.Labels "org.opensagetv.vibe.core.flavor"}}')" == stock ]]; then
+  echo 'Cannot install legacy component packages into a stock runtime' >&2; exit 4
+fi
 timestamp="$(date -u +%Y%m%d-%H%M%S)"
 backup="$appdata/.component-backups/$component-$timestamp"
 mkdir -p "$backup/current" "$appdata/.installed-components"

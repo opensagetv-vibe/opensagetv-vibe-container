@@ -1,0 +1,37 @@
+name: sagetv226-wsl
+services:
+  sagetv:
+    image: sagetvopen/sagetv-server-java11-gpu:review004-gpucheck113
+    pull_policy: never
+    container_name: sagetv226-wsl
+    network_mode: host
+    restart: "no" # The guarded systemd service owns mount-dependent startup.
+    stop_grace_period: 60s
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/Chicago
+      JAVA_MEM_MB: "2048"
+      VERSION: "9.2.17"
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+      LD_LIBRARY_PATH: /usr/lib/wsl/lib
+    devices:
+      - /dev/dxg:/dev/dxg
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: [GPU-4aa88507-59d0-deeb-28f8-c4553f692ae1]
+              capabilities: [gpu]
+    volumes:
+      - /srv/sagetv226/appdata:/opt/sagetv
+      - /mnt/sagetv175:/var/media:ro
+      - /srv/sagetv226/recordings:/var/tv
+      - /mnt/sagetv175-guide:/guide:ro
+      - /usr/lib/wsl:/usr/lib/wsl:ro
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"

@@ -1,0 +1,64 @@
+From: Mesa upstream commit 9af70221b4737560e842867d0843fa4b7166f987
+Subject: [STOCK-016] vl/proc: forward flush through the processor wrapper
+
+Mesa 26.2 wraps hardware processors in vl_proc. D3D12 advertises
+PIPE_VIDEO_CAP_REQUIRES_FLUSH_ON_END_FRAME; the VA frontend calls flush
+on that wrapper after end_frame, but vl_proc never initializes the slot.
+Forward the callback with each underlying codec's own pointer, preserving
+the hardware submission/fence boundary rather than suppressing the flush.
+Source is MIT-licensed Mesa 26.2.4. This is an opt-in WSL compatibility
+experiment, not a stock SageTV patch or an all-vendor qualification.
+Upstream: https://gitlab.freedesktop.org/mesa/mesa/-/commit/9af70221b4737560e842867d0843fa4b7166f987
+The proc_flush insertion is relocated without semantic changes to apply to
+the pinned source. Include upstream's matching context-free postproc flush.
+
+--- a/src/gallium/auxiliary/vl/vl_proc.c
++++ b/src/gallium/auxiliary/vl/vl_proc.c
+@@ -29,6 +29,17 @@
+    free(proc);
+ }
+ 
++static void
++proc_flush(struct pipe_video_codec *codec)
++{
++   struct vl_proc *proc = (struct vl_proc *)codec;
++
++   if (proc->main->flush)
++      proc->main->flush(proc->main);
++   if (proc->fallback && proc->fallback->flush)
++      proc->fallback->flush(proc->fallback);
++}
++
+ static void
+ proc_begin_frame(struct pipe_video_codec *codec,
+                  struct pipe_video_buffer *target,
+@@ -154,6 +165,7 @@
+    proc->b.begin_frame = proc_begin_frame;
+    proc->b.process_frame = proc_process_frame;
+    proc->b.end_frame = proc_end_frame;
++   proc->b.flush = proc_flush;
+    if (proc->main->fence_wait)
+       proc->b.fence_wait = proc_fence_wait;
+    if (proc->main->destroy_fence)
+--- a/src/gallium/frontends/va/postproc.c
++++ b/src/gallium/frontends/va/postproc.c
+@@ -409,8 +409,17 @@
+ 
+    proc->process_frame(proc, src, param);
+ 
+-   if (!context && proc->end_frame(proc, dst, &param->base) != 0)
+-      return VA_STATUS_ERROR_OPERATION_FAILED;
++   if (!context) {
++      if (proc->end_frame(proc, dst, &param->base) != 0)
++         return VA_STATUS_ERROR_OPERATION_FAILED;
++
++      if (proc->flush &&
++          drv->pipe->screen->get_video_param(drv->pipe->screen,
++                                             proc->profile,
++                                             proc->entrypoint,
++                                             PIPE_VIDEO_CAP_REQUIRES_FLUSH_ON_END_FRAME))
++         proc->flush(proc);
++   }
+ 
+    return VA_STATUS_SUCCESS;
+ }

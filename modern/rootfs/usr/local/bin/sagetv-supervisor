@@ -6,7 +6,7 @@ stop_child() { stopping=1; [[ -n "$child" ]] && kill -TERM -- "-$child" 2>/dev/n
 trap stop_child TERM INT HUP QUIT
 while (( ! stopping )); do
   printf '%s supervisor: starting SageTV\n' "$(date -Is)" | tee -a "$home/sagetv-supervisor.log"
-  gosu "$uid:$gid" setsid "$home/startsagecore" & child=$!
+  gosu "${SAGETV_RUN_AS:-$uid:$gid}" setsid "${SAGETV_LAUNCHER:-$home/startsagecore}" & child=$!
   wait "$child"; rc=$?; child=""
   (( stopping )) && exit 0
   printf '%s supervisor: unexpected exit rc=%s; restarting in %ss\n' "$(date -Is)" "$rc" "$delay" | tee -a "$home/sagetv-supervisor.log"

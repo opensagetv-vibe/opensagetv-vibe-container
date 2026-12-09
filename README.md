@@ -1,5 +1,117 @@
 # OpenSageTV Vibe Container
 
+Stock Windows11/RTX2060 commissioning is recorded separately in
+[STOCK-010](artifacts/results/STOCK-010/RESULT.md): official9.2.18/Java11,
+normal-manager optional plugins, Non-Pro and host Chromium/WebKit NVIDIA
+playback. It is not a Windows Docker image or physical iPhone qualification.
+The report distinguishes supported HLS switching from currently unavailable
+Windows same-process NVENC/continuous Transcoded Push integration, and records
+the pcuser-authenticated service media/guide mappings without publishing secrets.
+
+## Default: stock SageTV on current Ubuntu
+
+Ubuntu GPU test host `.225` is commissioned separately from Unraid. Its
+[deployment/storage/GPU notes](deploy/ubuntu225/README.md) describe the pinned
+stock image, normal-manager add-ons, `.175` Samba recordings and required-mount
+startup. The installed RTX2060 now has actual plugin/Non-Pro/host-browser
+qualification in [STOCK-008](artifacts/results/STOCK-008/RESULT.md). AMD/P400 and
+other untested platforms remain pending, not inferred from the toolkit.
+
+Default builds now use the **unchanged official SageTV Linux9.2.17 release**
+on Ubuntu26.04/Java11. No Vibe Core build/injection. `config/stock-core.json`
+pins official archive/JAR hashes; staging verifies the full file inventory,
+and startup verifies protected JAR/native files without replacing mismatches.
+The original stock FFmpeg fallback is protected as well: the FFmpeg plugin
+uses its separate runtime and `SageTVTranscoder` bridge, not a stock replacement.
+
+The image owns OS/Java/GPU libraries, the official SageTV distribution and
+container process integration. It does **not** install XMLTV, MCP, FFmpeg/MIM,
+Client Extension, Comskip or Gentuner add-ons, fabricate plugin registrations,
+select an EPG importer or reset plugin settings. Use SageTV's normal
+Detailed Setup -> Plugins installation/configuration flow. Catalog availability
+is external; GitHub publication does not prove an entry is listed in-app.
+
+Install FFmpeg/MIM for hardware transcoding, XMLTV for XMLTV feeds, and Client
+Extension only for its qualified optional features. MCP is optional test
+automation, never a normal playback dependency. The plugin manager owns add-on
+downloads, dependency checks, enable/disable, upgrades and removal; do not
+extract plugin JARs manually as an image bootstrap.
+
+The official generated V9 catalog checked on 2026-11-09 still advertises
+FFmpeg Linux beta 0.1.2 and TMDB 0.1.1; it does not list the current Client
+Extension, Core MCP or Vibe XMLTV wrappers. Do not confuse a GitHub release or
+submitted catalog PR with manager availability. Install only entries actually
+available in the manager, review their versions, and wait for catalog updates
+for missing entries, or stage a reviewed supported `SageTVPluginsDev.xml`
+catalog using `scripts/stage-stock-plugin-catalog.py`. That helper stages only
+verified ZIP downloads/descriptors; the real manager must still install them
+and their dependencies. It never extracts JARs or creates registrations.
+Current-catalog installation remains a separate acceptance gate.
+
+Behind a private TLS gateway, put only administrator-approved CA certificates
+under the separate stock appdata `certs/` directory (`.crt`, `.cer`, `.pem`).
+Startup imports them into Java's trust store; HTTPS verification stays enabled.
+Do not bake site certificates or credentials into the image. Build-time curl
+also needs a valid host/container trust chain; never use `--insecure`.
+
+New tags end in `u26-gpu-j11-stock` / `-stock-debug`. Use
+`unRAID/opensagetv-vibe/sagetv-stock-u26-gpu-j11.xml` and separate
+`/mnt/user/appdata/sagetv-stock-u26-gpu-j11` appdata. Never reuse production or
+Vibe appdata; no automatic migration or silent Core replacement is performed.
+
+```text
+dev.cmd test
+dev.cmd validate
+dev.cmd build
+dev.cmd install
+```
+
+Linux uses `./dev.sh`. The one reusable development container runs these;
+install means isolated runtime validation, not Unraid deployment. `runtime-all`
+exports checksummed stock images locally, not to a registry. Stock appdata
+rejects old component-copy installers; use the plugin manager for add-ons.
+
+Intel QSV/VAAPI and AMD VAAPI userspace libraries are supplied. Map `/dev/dri`
+and retain the host kernel driver. NVIDIA requires its host driver and container
+runtime/device injection; Ubuntu inside Docker cannot install Unraid's kernel
+driver. New libraries do not add codecs to unsupported hardware. FFmpeg plugin
+capability tests own software fallback; actual hardware passes are recorded
+per device/vendor, not inferred from installed packages or an image build.
+
+For Intel/AMD, expose `/dev/dri`; startup grants the non-root SageTV user the
+mapped device groups. For NVIDIA, configure the host NVIDIA driver/toolkit,
+select the GPU UUID with `NVIDIA_VISIBLE_DEVICES`, enable the host's NVIDIA
+container runtime, and set `NVIDIA_DRIVER_CAPABILITIES=compute,video,utility`.
+The stock Unraid template leaves NVIDIA visibility `void` until configured;
+do not enable an unavailable runtime on Intel/AMD/software-only hosts.
+
+Missing Core-only DVD/protocol features are not silently claimed. Client-first
+and stock-compatible plugin paths remain; private-Core replacements require
+their own implementation and gates. See Client Extension's DVD_CORE_PARITY.md.
+
+STOCK-005 deployed the official bytes to isolated `.232` with separate stock
+appdata and preserved the old Vibe appdata. Base health/IP/hash gates passed,
+but a real first-STV connection exposed the known embedded-PNG/system-PNG
+collision. The former Vibe fix rebuilt ImageLoader; that is not copied here.
+The stock launcher instead preloads the hash-verified original ImageLoader
+before the JVM introduces modern font libraries. This changes loader order,
+not Sage.jar or a native binary. The focused global-PNG regression and isolated
+remote-STV rendering gates qualify this separately from TCP-only health.
+It does not claim to repair every malformed-input defect in upstream PNG.
+The revised image is applied to `.232`; all eight reviewed plugin entries
+are installed through the actual manager (XMLTV/SageMC remain development
+packages). Intel VAAPI/QSV full synthetic pipelines and selected Non-Pro
+playback controls pass. STOCK-003/005 now also qualify the affected fallback,
+Exo reverse-seek and readable CEA/Teletext/DVB gates. Missing private DVD parity
+remains explicit STOCK-004/VCE-003; `.175` is untouched. Production includes
+net-tools because unmodified stock discovery invokes ifconfig.
+
+## Legacy Vibe lane (explicit opt-in only)
+
+All historical composition below applies only with `SAGETV_CORE_FLAVOR=vibe`.
+Its seeded XMLTV/MCP/defaults are absent from the new stock lane. Keep appdata
+separate. This comparison lane is retained, not a stock-runtime dependency.
+
 This fork retains the original `sagetv-dockers` history and adds
 `opensagetv-vibe-server`: a clean Linux/amd64 SageTV server on Ubuntu 26.04 and
 OpenJDK 11. It supports Intel QSV, AMD VAAPI, and NVIDIA device integration,

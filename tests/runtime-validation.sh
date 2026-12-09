@@ -2,6 +2,9 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ "${SAGETV_CORE_FLAVOR:-stock}" == stock ]]; then
+  exec bash "$root/tests/stock-runtime-validation.sh" "$@"
+fi
 core_source="${CORE_SOURCE:-$root/../opensagetv-vibe-core}"
 xmltv_source="${XMLTV_SOURCE:-$root/../opensagetv-vibe-Xmltv-Plugin}"
 core_mcp_source="${CORE_MCP_SOURCE:-$root/../opensagetv-vibe-core-MCP-Plugin}"

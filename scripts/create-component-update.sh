@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+[[ "${SAGETV_CORE_FLAVOR:-stock}" == vibe ]] || {
+  echo 'Stock lane: install add-ons through SageTV plugin manager; legacy component copying is disabled.' >&2
+  exit 2
+}
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 component="${1:-}"

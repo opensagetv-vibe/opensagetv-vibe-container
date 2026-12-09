@@ -1,5 +1,197 @@
 # Change Log
 
+## Unreleased
+
+- User2026-12-09 puts STOCK-016/017 WSL investigation on hold for repository/
+  release preparation. Open failures, inactive Mesa candidate and pending
+  maintenance restoration remain explicit; no qualification or runtime change.
+
+- STOCK-018 Windows172 pcuser console auto-login is configured through signed
+  Microsoft Autologon/LSA storage; Automatic LocalSystem sshd and actual desktop/
+  authenticated SSH recovery verify after a natural reboot. No plaintext
+  Winlogon password, credential in reports or authentication relaxation.
+  STOCK-016 core-parking follow-up failed and rolled back; richer natural-crash
+  capture is diagnostic only, not a fixed-host claim or CPU-vendor attribution.
+
+- STOCK-016/017 experimental WSL-only Mesa source adds VPP/resource/planar and
+  HEVC-reference corrections plus a default-off MPEG-2 D3D12 implementation.
+  Clean image,28 affected CPU/source tests, supported installed GPU-check,
+  plugin and Non-Pro HLS/Push picture/caption/seek gates pass. Browser final
+  presentation/stability and exact VAAPI in-place qualification remain OPEN
+  after host0x20001/0x1CA failures; no culprit attribution or universal GPU PASS.
+  Original113/NVENC/stock20/eight-vCPU settings and leases are restored; candidate
+  inactive. No Linux/Unraid defaults or stock Core/FFmpeg replacement.
+
+- STOCK-015 scoped complete: returned RTX2060 native Windows172 first, then
+  dedicated WSL113/current normal-manager plugins. Actual same-process rates,
+  source/growing/Non-Pro/browser/audio and final stock/settings/tuner/ownership
+  pass. Windows-only180s mirrored-bind guard/240s unit passes live handoff with
+  zero retries; old unused image/finite lease retired. Linux/Unraid defaults
+  and stock bytes unchanged; D3D12/VAAPI failures remain explicit.
+
+- STOCK-013 native225 RX5500 is scoped complete: actual checker113/output/
+  native rates, supported Non-Pro/browser recorded/growing/filter/audio/CC/
+  recovery/fallback, final stock40/settings/tuner/idle and raw retirement.
+  MIM40 fixes source-content seek replay through the normal plugin manager;
+  engine/Core unchanged. Explicit unexplained browser observations retained.
+
+- STOCK-014: host225-only absent-NVIDIA PCI guards preserve installed drivers
+  and skip vendor services; both local consoles autologin jzhvymetal while SSH
+  authentication is unchanged and verified. Optional onboard framebuffer no
+  longer fails console setup. SageTV's service validates selected Compose,
+  not a retired hardcoded image. No generic image or stock Core changes.
+
+- STOCK-013 read-only verification now checks the retained installed stock
+  release manifest, not a newer image's fresh-install default. Focused regression
+  and original20/installed20 actual checks pass; no stock payload replacement.
+
+- STOCK-013 adds opt-in host225 persistent PCI-identified RX5500 tty1 and
+  onboard tty2 routing with a separate login service. This is not mirroring;
+  protected SageTV and generic Linux/Unraid image defaults are unchanged.
+
+- STOCK-012 scoped complete: RX5500 native-first then separate WSL provider/
+  Non-Pro/Chrome/WebKit recorded/growing/filter/audio/CC/seek/EOF/adaptation/
+  fallback, final stock20/native38/runtime/INI/WAR/tuner/zero-owner preservation
+  and owned awake cleanup pass. AMD-only service enabled without restart;
+  native stays Disabled. GPU6P/4F/3U, failed in-place control and unresolved host
+ 0x1CA remain explicit. Shared Linux/Unraid defaults and stock Core unchanged.
+
+- STOCK-012 starts the stock RX5500 WSL server with a standalone AMD profile
+  and diagnostic-only checker112 image; native remains Disabled. Actual MCP
+  verifies idle, public provider settings select VAAPI/Software MPEG2 decode.
+  Checker17 packaged tests and13 actual recipes6P/4F/3U retain driver limits.
+  New0x1CA host dump retains unknown cause; consumer qualification is active.
+
+- STOCK-012 prepares a standalone AMD WSL profile for the enrolled former226
+  host, now USB NIC176/RX5500. Explicit runc/Mesa D3D12/AMD selection replaces
+  no NVIDIA file and requires observed DRM device groups. Sixteen deployment
+  safety checks pass; actual Docker/gpu-check/consumer gates remain queued
+  behind native Windows. Shared Linux/Unraid defaults and stock Core unchanged.
+
+- STOCK-011 available native/WSL RTX2060 qualification is complete. Final
+  checker1.1.1 image, manager plugins, Non-Pro1250 and actual Chrome/WebKit
+  acceptance/restoration pass their scope; native remains Stopped/Disabled.
+  All stock bytes remain protected. GPU checker records14P/1U CUDA and
+  6P/4F/3U WSL VAAPI, not full capability PASS. Native D3D12VA MPEG2 frames
+  are verified separately; WSL Mesa refuses the profile. Host/network unknowns
+  and driver failures remain explicit in results/STOCK-011/RESULT.md.
+
+- STOCK-011 crash investigation: preserve three Windows minidumps; both
+  hypervisor0x20001 failures resolve to AMD CPU idle/IPI timeout and the
+  watchdog0x1CA shares the idle path. User-approved cloned AC idle-disabled
+  power plan retains the original Balanced plan and exact rollback; stability
+  is under observation, not a proven hardware or software repair. User then
+  requests permanent retention; active plan125722Z verified with unchanged
+  original Balanced/DC and rollback. No enforcement task or reboot added. No Core,
+  BIOS, AMD-driver, NIC or native Linux/Unraid runtime changes.
+- Fresh manager Web1150 serves18 exact assets; normal plugin UI enables MIM
+  and GPU decode after a disabled-INI startup refusal. All214 Non-Pro settings
+  and power restore. Later completed WSL consumer/backend qualification is
+  recorded in STOCK-011's final result; this is historical setup evidence.
+
+- STOCK-011 follow-up: paced verified-prefix package recovery; distinct local
+  manager versions resolve stock equal-version public-catalog selection.
+  Actual MIM0.4.28/provider and stock20 verify; no copied runtime/Core update.
+  Restart through the deployment's systemd owner, not Docker beneath Compose.
+  Bounded SFTP cleanup preserves the original failure and reports retained
+  script paths when the host disappears;11 local commissioning tests pass.
+  Diagnostic D3D12 low-delay H264 output cleanly decodes; installed-MIM/client
+  qualification remains pending after another host-wide network loss1135Z.
+
+- STOCK-011: dedicated Ubuntu24.04.5/WSL3.0.5/Docker29.10.1/Toolkit1.20.2,
+  verified-prefix upload/full image hash, observed mirrored networking and
+  mount-guarded separate deployment. Native Windows service is guardedly stopped
+  and disabled; stock installation/appdata preserved. Initial stock indexing
+  exceeds the150s controller deadline, then becomes healthy and accepts the
+  Non-Pro; no installer/cutover replay. WSL-only library path fixes real CUDA
+  loading; private diagnostic engine passes9 non-root NVENC/NVDEC/filter rows,
+  AV1 unsupported. Stock wizard/MCP27 manager bootstrap and independent idle
+  bridge readback pass; all214 Non-Pro settings/power restore. Host Ethernet
+  drops again during the large MIM upload; preserve partial download and keep
+  remaining plugin/client gates open. Ten commissioning/transfer-safety and
+  three WSL isolation contracts pass; existing
+  native Linux/Unraid runtime inputs are unchanged. No Core or publication change.
+
+- STOCK-010: commission separate Windows226/RTX2060 with official SageTV9.2.18,
+  Java11 and normal-manager FFmpeg/MIM/Web/XMLTV. Preserve36 original Core/native
+  files and official encoder fallback. Eight native H264/HEVC filter outputs,
+  Non-Pro six selectable processing paths,22 targeted host-browser filter rows,
+  full-GPU growing playback and paced adaptive recovery are qualified to the
+  documented scope. Client1246 fixes owned-HLS zero-origin seek overshoot;
+  Web Windows-only cold CUDA probe budget is corrected. pcuser SMB credentials
+  restore A:/M:/V: and service guide/read/write; no NAS file or Core change.
+  Windows same-process NVENC and Transcoded Push remain unavailable, not PASS.
+  No additional boot matrix, Pro update or publication.
+
+- STOCK-009 follow-up:54 strict browser filter/delivery starts and seeks,
+  24 direct H264/HEVC output checks and nine Android NVIDIA policy/delivery
+  rows pass their recorded scope. Combine exact NVIDIA/retained Intel timing
+  boundaries; preserve BWDIF synthetic-band and local Android GPU field/cadence
+  limitations. Scoped Android1242 input GL scheduling correction passes two
+  GSY Field repeats/four original-field HDMI windows. MIM0.4.24 fixes consumed
+  CPU-frame deinterlacing through the normal plugin manager; actual growing
+  input also passes. Final stock/idle/settings/power/tuner audit passes.
+  No further container/Core/driver change, Pro175 update or publication.
+
+- STOCK-008: replace only isolated Ubuntu225 with the upstream stock Java11 GPU
+  image05ee6f6; signed620 RTX2060 driver, real manager-owned optional plugins,
+  guarded old-container/image retirement and unchanged protected20. Fix Compose
+  rollback namespace isolation and qualify actual NVIDIA provider/Non-Pro/HDMI/
+  both-host recorded/live/seek/caption/audio/adaptive recovery/fallback paths.
+  Release borrowed tuner3 and restore client settings/power. No175/232/Pro,
+  registry/public release, all-vendor or NVENC in-place claim; compact result
+  records exact builds, timings, test corrections and final audit.
+
+- Preinstall P400-compatible Ubuntu225 proprietary580-server580.196.07
+  headless/NVENC/NVDEC and signed generic-kernel modules. Keep AMD Mesa,
+  CPU-only profile and stock files unchanged; actual card qualification waits
+  for hardware. No SageTV interruption or host reboot required at this stage.
+
+- Commission Ubuntu225 with Docker/Compose, unchanged stock9.2.17, manager-
+  installed add-ons, protected read-only175 Samba library and isolated test
+  recording writes. Add mount-ordered systemd/Compose profiles, read-only
+  inventory and five deployment contracts. Actual reboot, stock20, Non-Pro
+  Push/seek/picture and host Chromium/WebKit software HLS pass; future AMD/
+  NVIDIA hardware remains explicitly unqualified. No175/232 or Core change.
+
+- Add explicit guarded `--unset-env NAME` for reversible commissioning;
+  reject invalid/set-and-unset overlap. Ten helper tests and actual stock232
+  same-image diagnostics enable/restore pass exact environment, health/IP,
+  protected20 and activity guards. No image/Core/application payload change.
+
+- Complete focused STOCK-003/005 commissioning on stock `.232`: real plugin
+  manager ownership, Push/Direct/Fixed fallback, captions, native DVD adapter
+  and playback without Extension/MCP. Restore all device settings afterward.
+  Independent MIM-owned DVD/private-Core parity remains a separate open task.
+- Include production `net-tools` for stock discovery's `ifconfig` call. Verify
+  protected official bytes again after final replacement and plugin updates.
+- Qualify the bounded FFmpeg Plugin caption-receiver correction against both
+  2-second and 500-ms fixtures; retain compact evidence, not every raw capture.
+- Add guarded, exact-ID unused Vibe image cleanup with positive dangling-image
+  ownership and all-container reference checks; never global prune or force.
+  Actual Unraid cleanup preserves every container and recovers about700MiB.
+- Default to byte-verified official stock9.2.17 on Ubuntu26/Java11 with separate
+  tags/appdata, unchanged JAR/native libraries and no Vibe Core dependency.
+- Add-ons use SageTV's plugin manager; no stock-lane XMLTV/MCP/Comskip/Gentuner
+  seeds, fabricated registration or EPG policy. OS/GPU libraries remain.
+- Preserve non-root supervision and plugin launch hooks; reject modified Core
+  and legacy component injection. Legacy Vibe lane stays explicit opt-in.
+- Protect original FFmpeg as well as Core/native files; recheck after plugin
+  staging. Verify real StageCleaner/hooks, recovery, mismatch refusal and
+  stock-only SPDX/provenance/checksum generation with affected local gates.
+- No live migration, all-GPU support or complete DVD/protocol parity claim.
+- STOCK-005: explicitly deploy official stock bytes to isolated `.232` with
+  separate appdata; preserve old Vibe data. Windows cleanup removes only two
+  verified unused legacy Vibe runtime images, never dev/stock/unrelated images.
+- Fix absent host GPU-group lookup under pipefail and preserve supplemental
+  render groups in the actual non-root Java process. Give clean library imports
+  bounded startup grace without weakening the health predicate; retain failed
+  replacement logs before rollback.
+- Contain the known stock/system-PNG symbol collision through launcher load
+  ordering of the unchanged official ImageLoader, not a rebuilt native file.
+  Add a negative/positive global-PNG probe; plugin installation and physical
+  playback remain separately qualified, not inferred from base health.
+
 - 2026-10-21: follow canonical Xmltv-Plugin source casing and FFmpeg-Plugin
   links; preserve runtime identities. Six source/helper checks pass, no images
   rebuilt or servers restarted.

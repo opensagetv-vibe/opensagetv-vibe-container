@@ -1,0 +1,24 @@
+[Unit]
+Description=Stock SageTV GPU test server on Windows226 WSL2
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+RequiresMountsFor=/mnt/sagetv175 /mnt/sagetv175-guide
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/sagetv226
+ExecStartPre=/usr/bin/mountpoint -q /mnt/sagetv175
+ExecStartPre=/usr/bin/mountpoint -q /mnt/sagetv175-guide
+ExecStartPre=/usr/bin/docker compose config --quiet
+ExecStartPre=/usr/bin/python3 /srv/sagetv226/wait-exclusive-ports.py
+ExecStart=/usr/bin/docker compose up --no-color --abort-on-container-exit --exit-code-from sagetv
+ExecStop=/usr/bin/docker compose stop --timeout 60
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=90
+TimeoutStartSec=240
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+# Explicit opt-in. Host .225 has the qualified RTX 2060 and matching host driver.
+# Set NVIDIA_GPU_UUID in the host's local .env; never expose every GPU implicitly.
+services:
+  sagetv:
+    runtime: nvidia
+    environment:
+      NVIDIA_VISIBLE_DEVICES: ${NVIDIA_GPU_UUID:?Set the explicitly selected GPU UUID}
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+      GPU_VENDOR: nvidia

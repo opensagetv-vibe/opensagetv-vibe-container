@@ -2,6 +2,11 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+case "${SAGETV_CORE_FLAVOR:-stock}" in
+  stock) exec python3 "$root/scripts/stage-stock-core.py" "$@" ;;
+  vibe) ;;
+  *) echo 'SAGETV_CORE_FLAVOR must be stock or vibe' >&2; exit 2 ;;
+esac
 core_package="${CORE_PACKAGE:-$root/../opensagetv-vibe-core/output/packages/sagetv-server-x86_64.tar.gz}"
 xmltv_output="${XMLTV_OUTPUT:-$root/../opensagetv-vibe-Xmltv-Plugin/output}"
 core_mcp_output="${CORE_MCP_OUTPUT:-$root/../opensagetv-vibe-core-MCP-Plugin/output}"

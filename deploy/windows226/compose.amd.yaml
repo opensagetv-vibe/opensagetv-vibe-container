@@ -1,0 +1,40 @@
+# Explicit standalone RX5500 / Windows176 profile. Do NOT merge with the
+# NVIDIA compose.yaml: it requests a physically removed GPU UUID.
+name: sagetv226-wsl
+services:
+  sagetv:
+    image: sagetvopen/sagetv-server-java11-gpu:review004-gpucheck113
+    pull_policy: never
+    container_name: sagetv226-wsl
+    network_mode: host
+    runtime: runc
+    restart: "no"
+    stop_grace_period: 60s
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/Chicago
+      JAVA_MEM_MB: "2048"
+      VERSION: "9.2.17"
+      LIBVA_DRIVER_NAME: d3d12
+      GALLIUM_DRIVER: d3d12
+      MESA_D3D12_DEFAULT_ADAPTER_NAME: AMD
+      LD_LIBRARY_PATH: /usr/lib/wsl/lib
+    devices:
+      - /dev/dxg:/dev/dxg
+      - /dev/dri/card0:/dev/dri/card0
+      - /dev/dri/renderD128:/dev/dri/renderD128
+    group_add:
+      - "${WSL_VIDEO_GID:?Observe the actual card0 group before commissioning}"
+      - "${WSL_RENDER_GID:?Observe the actual renderD128 group before commissioning}"
+    volumes:
+      - /srv/sagetv226/appdata:/opt/sagetv
+      - /mnt/sagetv175:/var/media:ro
+      - /srv/sagetv226/recordings:/var/tv
+      - /mnt/sagetv175-guide:/guide:ro
+      - /usr/lib/wsl:/usr/lib/wsl:ro
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"

@@ -1,0 +1,9 @@
+# Add explicitly after the existing Windows-only compose.vaapi.yaml.
+# Do not use this overlay on native Linux/Unraid.
+services:
+  sagetv:
+    image: "${D3D12_DRIVER_IMAGE:?Build and qualify the explicit WSL driver image first}"
+    environment:
+      LIBVA_DRIVERS_PATH: /opt/vibe-wsl-d3d12/lib64/dri
+      # MPEG-2 prototype must be explicitly enabled for isolated qualification.
+      D3D12_MPEG2_EXPERIMENTAL: "${D3D12_MPEG2_EXPERIMENTAL:-0}"

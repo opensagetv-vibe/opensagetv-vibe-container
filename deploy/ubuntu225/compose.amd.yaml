@@ -1,0 +1,10 @@
+# Explicit AMD opt-in; never inherit a prior NVIDIA runtime on a swapped card.
+# Select the identified render node in the optional FFmpeg plugin on multi-GPU hosts.
+services:
+  sagetv:
+    runtime: runc
+    devices:
+      - /dev/dri:/dev/dri
+    environment:
+      GPU_VENDOR: amd
+      NVIDIA_VISIBLE_DEVICES: void

@@ -1,0 +1,30 @@
+name: sagetv225-gpu
+services:
+  sagetv:
+    # Built locally from the additive upstream GPU proposal; never pull a registry substitute.
+    # Exact deployed image/config/archive digests are recorded in STOCK-008 evidence.
+    image: sagetvopen/sagetv-server-java11-gpu:stock008-05ee6f6
+    pull_policy: never
+    container_name: sagetvopen-sagetv-server-java11-gpu
+    network_mode: host
+    restart: "no" # systemd owns startup/recovery after required CIFS mounts
+    stop_grace_period: 60s
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/Chicago
+      JAVA_MEM_MB: "2048"
+      NVIDIA_VISIBLE_DEVICES: void
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+    volumes:
+      - /srv/sagetv225/appdata:/opt/sagetv
+      - /mnt/sagetv175:/var/media:ro
+      - /mnt/sagetv175/OpenSageTV_Vibe_Test225_Recordings:/var/tv
+      - /mnt/sagetv175-guide:/guide:ro
+      - /srv/sagetv225/empty-mediaext:/var/mediaext:ro
+      - /srv/sagetv225/empty-unraid:/unraid:ro
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"

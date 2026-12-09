@@ -1,0 +1,15 @@
+[Unit]
+Description=Host225 identified RX5500 and onboard login console routing
+After=systemd-udev-trigger.service
+Before=getty@tty1.service getty@tty2.service
+Wants=getty@tty2.service
+ConditionPathExists=/usr/local/libexec/sagetv225-console-routing.py
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/sagetv225-console-routing.py
+RemainAfterExit=yes
+TimeoutStartSec=40
+
+[Install]
+WantedBy=multi-user.target

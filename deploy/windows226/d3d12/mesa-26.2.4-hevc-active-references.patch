@@ -1,0 +1,53 @@
+STOCK-016 isolated D3D12 HEVC reference submission correction.
+Keep the Gallium DPB ownership unchanged. Submit only active references to the
+current hardware command and rebuild both current-length L0/L1 index lists.
+P/one-reference and B/three-reference 120-frame/four-GOP strict-decode tests
+pass on RTX2060/610.88. Other cards and consumer integration are not inferred.
+
+--- a/src/gallium/drivers/d3d12/d3d12_video_encoder_references_manager_hevc.cpp
++++ b/src/gallium/drivers/d3d12/d3d12_video_encoder_references_manager_hevc.cpp
+@@ -389,6 +389,44 @@
+       }
+    }
+ 
++   /* The current reconstruction and inactive DPB entries are not inputs to
++    * this encode command. Compact only this submission's resource snapshot;
++    * the upper-layer DPB still owns pictures needed by subsequent frames. */
++   if (m_curFrameState.FrameType != D3D12_VIDEO_ENCODER_FRAME_TYPE_HEVC_IDR_FRAME) {
++      std::vector<UINT> remap(hevcPic->dpb_size, UINT32_MAX);
++      UINT count = 0;
++      for (UINT i = 0; i < hevcPic->dpb_size; ++i) {
++         if (i == hevcPic->dpb_curr_pic ||
++             !m_CurrentFrameReferencesData.pReferenceFramesReconPictureDescriptors[i].IsRefUsedByCurrentPic)
++            continue;
++         remap[i] = count;
++         auto descriptor = m_CurrentFrameReferencesData.pReferenceFramesReconPictureDescriptors[i];
++         descriptor.ReconstructedPictureResourceIndex = count;
++         m_CurrentFrameReferencesData.pReferenceFramesReconPictureDescriptors[count] = descriptor;
++         m_CurrentFrameReferencesData.ReferenceTextures.pResources[count] =
++            m_CurrentFrameReferencesData.ReferenceTextures.pResources[i];
++         m_CurrentFrameReferencesData.ReferenceTextures.pSubresources[count] =
++            m_CurrentFrameReferencesData.ReferenceTextures.pSubresources[i];
++         ++count;
++      }
++      m_CurrentFrameReferencesData.pList0ReferenceFrames.resize(m_curFrameState.List0ReferenceFramesCount);
++      m_CurrentFrameReferencesData.pList1ReferenceFrames.resize(m_curFrameState.List1ReferenceFramesCount);
++      for (auto &index : m_CurrentFrameReferencesData.pList0ReferenceFrames) {
++         assert(index < remap.size() && remap[index] != UINT32_MAX);
++         index = remap[index];
++      }
++      for (auto &index : m_CurrentFrameReferencesData.pList1ReferenceFrames) {
++         assert(index < remap.size() && remap[index] != UINT32_MAX);
++         index = remap[index];
++      }
++      m_CurrentFrameReferencesData.pReferenceFramesReconPictureDescriptors.resize(count);
++      m_CurrentFrameReferencesData.ReferenceTextures.pResources.resize(count);
++      m_CurrentFrameReferencesData.ReferenceTextures.pSubresources.resize(count);
++      m_curFrameState.ReferenceFramesReconPictureDescriptorsCount = count;
++      m_curFrameState.pReferenceFramesReconPictureDescriptors = count ?
++         m_CurrentFrameReferencesData.pReferenceFramesReconPictureDescriptors.data() : nullptr;
++   }
++
+ #ifdef MESA_DEBUG
+    print_dpb();
+    print_l0_l1_lists();

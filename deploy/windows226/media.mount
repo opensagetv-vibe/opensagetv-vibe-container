@@ -1,0 +1,11 @@
+[Unit]
+Description=Read-only Unraid test media for Windows226 WSL SageTV
+After=network-online.target
+Wants=network-online.target
+
+[Mount]
+What=//192.168.10.175/sagemedia
+Where=/mnt/sagetv175
+Type=cifs
+Options=guest,ro,vers=3.1.1,uid=1000,gid=1000,nosuid,nodev
+TimeoutSec=30

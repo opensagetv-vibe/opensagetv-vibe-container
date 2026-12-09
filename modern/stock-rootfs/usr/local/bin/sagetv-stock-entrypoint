@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+server_root="${SAGETV_HOME:-/opt/sagetv/server}"
+uid="${PUID:-99}"; gid="${PGID:-100}"
+[[ "$uid" =~ ^[0-9]+$ && "$gid" =~ ^[0-9]+$ ]] || { echo 'Invalid PUID/PGID' >&2; exit 30; }
+mkdir -p "$server_root"
+[[ ! -L "$server_root" ]] || { echo 'Refusing symlinked server root' >&2; exit 30; }
+if [[ ! -f "$server_root/Sage.jar" ]]; then
+  [[ -z "$(find "$server_root" -mindepth 1 -maxdepth 1 -print -quit)" ]] || {
+    echo 'Stock initialization requires empty, separate appdata; no automatic migration.' >&2; exit 30;
+  }
+  cp -a /usr/local/share/sagetv-dist/. "$server_root/"
+  printf '%s\n' 'official-stock-9.2.17; plugins-manager-only' > "$server_root/.stock-container"
+fi
+# Fail closed instead of silently replacing modified/newer Core or native files.
+# The FFmpeg plugin owns a separate runtime and SageTVTranscoder bridge. It
+# does not replace the official ffmpeg fallback, which stays protected too.
+(cd "$server_root" && sha256sum --quiet --check /usr/local/share/sagetv-stock/protected.sha256) || {
+  echo 'Stock Core mismatch: preserve appdata and select the matching official release; never substitute Vibe Core.' >&2
+  exit 31
+}
+# Retain administrator-managed private-gateway trust without modifying Core,
+# Sage.properties, or disabling TLS checks. No certificate is supplied by the
+# image; trusting one is an explicit administrator action in separate appdata.
+ca_dir="${SAGETV_CA_CERTS_DIR:-/opt/sagetv/certs}"
+shopt -s nullglob
+for cert in "$ca_dir"/*.crt "$ca_dir"/*.cer "$ca_dir"/*.pem; do
+  if ! keytool -printcert -file "$cert" >/dev/null 2>&1; then
+    echo "WARNING: ignoring invalid CA certificate: $cert" >&2
+    continue
+  fi
+  cert_alias="sagetv-$(sha256sum "$cert" | cut -d' ' -f1)"
+  if ! keytool -list -cacerts -storepass changeit -alias "$cert_alias" >/dev/null 2>&1; then
+    keytool -importcert -noprompt -trustcacerts -cacerts -storepass changeit \
+      -alias "$cert_alias" -file "$cert" >/dev/null
+    echo "Imported administrator Java CA: $(basename "$cert")"
+  fi
+done
+getent group "$gid" >/dev/null || groupadd -g "$gid" sagetv-runtime
+usermod -o -u "$uid" sagetv
+usermod -g "$gid" sagetv
+# Give the non-root process only the groups owning mapped GPU devices.
+shopt -s nullglob
+for device in /dev/dri/* /dev/nvidia*; do
+  [[ -c "$device" ]] || continue
+  device_gid="$(stat -c '%g' "$device")"
+  # A host GPU GID need not exist in Ubuntu. Under pipefail, a missing getent
+  # record must reach groupadd rather than aborting the entire entrypoint.
+  group_name="$(getent group "$device_gid" | cut -d: -f1 || true)"
+  if [[ -z "$group_name" ]]; then
+    group_name="gpu-$device_gid"; groupadd -g "$device_gid" "$group_name"
+  fi
+  usermod -aG "$group_name" sagetv
+done
+if [[ "${OPT_SETPERMS:-Y}" =~ ^[Yy1Tt] ]]; then chown -R "$uid:$gid" "$server_root"; fi
+gosu "$uid:$gid" test -w "$server_root" || { echo 'Stock appdata is not writable' >&2; exit 32; }
+export PIDFILE="${PIDFILE:-/tmp/sagetv.pid}"
+export JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
+export LD_LIBRARY_PATH="$server_root:$server_root/lib:$server_root/irtunerplugins${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LANG=C.UTF-8
+# Numeric gosu uid:gid intentionally clears supplementary groups. Use the
+# configured account name for stock so mapped render-device groups survive
+# into the actual Java/FFmpeg processes; legacy supervisor behavior is default.
+export SAGETV_RUN_AS=sagetv
+/usr/local/bin/gpu-check || true
+echo 'Stock SageTV: no image-installed add-ons; use Detailed Setup -> Plugins.'
+cd "$server_root"
+exec /usr/local/bin/sagetv-supervisor

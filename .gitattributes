@@ -3,4 +3,8 @@
 *.ps1 text eol=crlf
 *.py text eol=lf
 Dockerfile* text eol=lf
+modern/*.Dockerfile text eol=lf
 modern/rootfs/usr/local/bin/* text eol=lf
+modern/stock-rootfs/usr/local/bin/* text eol=lf
+## Preserve upstream context bytes in optional generated Mesa patch payloads.
+deploy/windows226/d3d12/*.patch -whitespace

@@ -1,0 +1,34 @@
+STOCK-016 experimental GPU-only planar composition route. Requires upstream
+flush and get_resources corrections. Exact-context, zero-fuzz patch.
+
+--- a/src/gallium/drivers/d3d12/d3d12_video_proc.cpp
++++ b/src/gallium/drivers/d3d12/d3d12_video_proc.cpp
+@@ -108,6 +108,13 @@
+                               struct pipe_picture_desc *picture)
+ {
+     struct d3d12_video_processor * pD3D12Proc = (struct d3d12_video_processor *) codec;
++    /* vl_proc closes an unused hardware batch before selecting its GPU
++     * compositor fallback. No inputs means no video-process submission. */
++    if (pD3D12Proc->m_ProcessInputs.empty()) {
++        HRESULT hr = pD3D12Proc->m_spCommandList->Close();
++        return FAILED(hr) ? 1 : 0;
++    }
++
+     debug_printf("[d3d12_video_processor] d3d12_video_processor_end_frame - "
+                 "fenceValue: %d\n",
+                 pD3D12Proc->m_fenceValue);
+@@ -217,6 +224,14 @@
+     // Get the underlying resources from the pipe_video_buffers
+     UINT srcSubresource = 0;
+     struct d3d12_resource *pInputResource = d3d12_video_processor_get_resource(input_texture, &srcSubresource);
++
++    /* Shader deinterlacing can produce separate R8/RG8 planes. They are
++     * not a native multi-planar video-process input. Let vl_proc route these
++     * through its GPU compositor rather than submitting R8 as NV12. */
++    struct pipe_resource *resources[VL_NUM_COMPONENTS] = {};
++    input_texture->get_resources(input_texture, resources);
++    if (!resources[0] || resources[0]->format != input_texture->buffer_format)
++        return 1;
+ 
+     ID3D12Resource *pSrcD3D12Res = d3d12_resource_resource(pInputResource);
+ 

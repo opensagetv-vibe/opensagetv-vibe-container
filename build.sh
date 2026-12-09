@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+case "${SAGETV_CORE_FLAVOR:-stock}" in
+  stock) exec bash "$root/scripts/build-stock-runtime.sh" "$@" ;;
+  vibe) ;;
+  *) echo 'SAGETV_CORE_FLAVOR must be stock or vibe' >&2; exit 2 ;;
+esac
 production_image="${OPENSAGETV_VIBE_SERVER_IMAGE:-ghcr.io/opensagetv-vibe/opensagetv-vibe-server:u26-gpu-j11}"
 debug_image="${OPENSAGETV_VIBE_SERVER_DEBUG_IMAGE:-ghcr.io/opensagetv-vibe/opensagetv-vibe-server:u26-gpu-j11-debug}"
 core_version="${OPENSAGETV_VIBE_CORE_VERSION:-9.2.10-u26-j11}"

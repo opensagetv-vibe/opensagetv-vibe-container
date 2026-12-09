@@ -1,24 +1,36 @@
 # OpenSageTV Vibe Container contributor rules
 
+## Stock-first image contract
+
+Default production builds use the pinned official stock Sage.jar, native
+libraries and FFmpeg fallback unchanged. Keep OS/Java/GPU libraries in the
+image, but install application add-ons only through SageTV's plugin manager;
+never seed JARs/binaries, fabricate registrations or select an EPG importer.
+No plugin is needed merely to boot. Verify protected files after plugin
+staging as well as at entrypoint. Keep any legacy Vibe lane explicitly opt-in
+with separate tags/appdata; never migrate a live server implicitly. Record
+real manager/GPU/playback gates separately from image-build/startup success.
+
 ## Task fix and server-boundary policy
 
 Apply this policy to every task workflow, including dependency fixes across
 Vibe repositories. Fix and test necessary plugins and update the test-server
 plugin without asking again solely for repository-boundary approval.
 
-Prefer the Android client, then a stock-compatible plugin. Change non-stock
-`.232` Core only for a proven production defect that neither can correct;
-document the API gap and alternatives, keep optional negotiation and safe
-stock/older-client fallback, and run affected compatibility tests. Never patch
-Core merely to simplify testing.
+Prefer the Android client, then a stock-compatible plugin. `.232` was converted
+to official stock Core on 2026-11-09: protect its Sage.jar, original FFmpeg and
+bundled native files too. The historical non-stock Core exception is superseded;
+it does not authorize replacing those bytes. Container-only OS/launcher fixes
+remain allowed and must pass separate UI/playback gates, not TCP health alone.
 
 Stock `.175` installation changes are limited to plugin installation/update.
 Do not modify its stock Sage.jar, stock FFmpeg, Core binaries, or server
 installation/configuration files. Preserve user settings, recordings and
 unrelated clients; reversible supported SageTV playback APIs remain allowed.
 
-Non-stock `.232` restarts are authorized for task updates without asking
-again; coordinate them with active test guards and preserve data/settings.
+User permanently authorizes `.232` restarts, reaffirmed2026-11-09 in response
+to this missing-MCP bootstrap. Do not ask again. Observe activity where possible;
+record unavailable recording APIs as UNKNOWN, never as a verified idle pass.
   Always ask the user before restarting stock `.175`, even when it appears idle,
   unless an explicit user-granted bounded restart window is active. Record
   its UTC expiry in the task/handoff, and check expiry and revocation before
@@ -65,10 +77,9 @@ requires it, and document that reason and scope.
 - Do not patch `Sage.jar`, add private MiniClient events, or change Core merely
   to make a test easier. Existing public APIs, the bounded MCP bridge, and
   external test tooling are the required first option.
-- Change Core only when the required production runtime behavior cannot be
-  expressed through the stock plugin/API boundary. Document the proven API
-  gap, keep the extension optional and negotiated with a safe stock fallback,
-  and verify older clients and installations remain unaffected.
+- All server fixes must preserve stock SageTV. Use container OS/launcher fixes
+  or SageTV plugins only. Document unsupported API gaps; never replace Core as
+  the fallback. This supersedes historical per-project Core-change exceptions.
 
 ## Pre-commit task-list maintenance
 

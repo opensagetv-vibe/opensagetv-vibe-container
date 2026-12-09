@@ -9,6 +9,16 @@ container="${3:-sagetv-vibe-server-u26-gpu-j11}"
 [[ "$appdata" = /* && "$appdata" != / && "$appdata" != /mnt && "$appdata" != /mnt/user ]] \
   || { echo "ERROR: unsafe appdata target: $appdata" >&2; exit 2; }
 
+# Rollback is also a component-copy operation; never allow this legacy path to
+# bypass the stock install guard, even when NO_RESTART is set by a caller.
+[[ ! -e "$appdata/server/.stock-container" ]] || {
+  echo 'Stock lane refuses legacy component rollback; use SageTV plugin manager.' >&2; exit 4;
+}
+if docker inspect "$container" >/dev/null 2>&1 && \
+   [[ "$(docker inspect "$container" --format '{{index .Config.Labels "org.opensagetv.vibe.core.flavor"}}')" == stock ]]; then
+  echo 'Cannot copy legacy component rollback into a stock runtime' >&2; exit 4
+fi
+
 was_running=false
 if [[ "${NO_RESTART:-false}" != true ]] \
     && docker inspect "$container" >/dev/null 2>&1 \

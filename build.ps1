@@ -1,5 +1,10 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+if ($env:SAGETV_CORE_FLAVOR -ne 'vibe') {
+  if ($env:SAGETV_CORE_FLAVOR -and $env:SAGETV_CORE_FLAVOR -ne 'stock') { throw 'SAGETV_CORE_FLAVOR must be stock or vibe' }
+  & (Join-Path $root 'dev.cmd') build
+  exit $LASTEXITCODE
+}
 $core = if ($env:CORE_PACKAGE) { $env:CORE_PACKAGE } else { Join-Path $root '..\opensagetv-vibe-core\output\packages\sagetv-server-x86_64.tar.gz' }
 $productionImage = if ($env:OPENSAGETV_VIBE_SERVER_IMAGE) { $env:OPENSAGETV_VIBE_SERVER_IMAGE } else { 'ghcr.io/opensagetv-vibe/opensagetv-vibe-server:u26-gpu-j11' }
 $debugImage = if ($env:OPENSAGETV_VIBE_SERVER_DEBUG_IMAGE) { $env:OPENSAGETV_VIBE_SERVER_DEBUG_IMAGE } else { 'ghcr.io/opensagetv-vibe/opensagetv-vibe-server:u26-gpu-j11-debug' }

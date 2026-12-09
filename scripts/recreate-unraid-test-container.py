@@ -55,18 +55,25 @@ def add_port_bindings(command, bindings):
             command.extend(("--publish", f"{target}:{container_port}"))
 
 
-def override_environment(values, overrides):
+def override_environment(values, overrides, removals=None):
     """Return the existing Docker environment with explicit values replaced."""
+    removed = set(removals or [])
+    if any(not ENV_NAME.fullmatch(name) for name in removed):
+        raise ValueError('invalid environment removal name')
     ordered = []
     positions = {}
     for item in values or []:
         name = item.split("=", 1)[0]
+        if name in removed:
+            continue
         positions[name] = len(ordered)
         ordered.append(item)
     for item in overrides or []:
         if "=" not in item:
             raise ValueError(f"environment override must be NAME=VALUE: {item}")
         name, _ = item.split("=", 1)
+        if name in removed:
+            raise ValueError('cannot set and unset the same environment name')
         if not ENV_NAME.fullmatch(name):
             raise ValueError(f"invalid environment variable name: {name}")
         if name in positions:
@@ -77,7 +84,52 @@ def override_environment(values, overrides):
     return ordered
 
 
-def create_command(old, name, image, env_file):
+def stock_binds(binds, stock_appdata, reuse=False):
+    """Replace only the SageTV appdata bind; never copy its previous contents."""
+    revised = []
+    matches = 0
+    for binding in binds or []:
+        parts = binding.split(":")
+        if len(parts) >= 2 and parts[1] == "/opt/sagetv":
+            if parts[0] == stock_appdata and not reuse:
+                raise ValueError("stock switch requires separate new appdata")
+            revised.append(":".join([stock_appdata, *parts[1:]]))
+            matches += 1
+        else:
+            revised.append(binding)
+    if matches != 1:
+        raise ValueError("exactly one existing /opt/sagetv bind is required")
+    return revised
+
+
+def stock_environment(values):
+    # Do not carry Vibe reset/seeding/application policy into a clean stock
+    # installation. The new image supplies PATH, Java and launcher defaults.
+    allowed = {"PUID", "PGID", "TZ", "JAVA_MEM_MB", "JAVAOPTS", "OPT_SETPERMS",
+               "NVIDIA_VISIBLE_DEVICES", "NVIDIA_DRIVER_CAPABILITIES"}
+    return [item for item in values if item.split("=", 1)[0] in allowed]
+
+
+def validate_stock_appdata(value, resume=False):
+    path = pathlib.Path(value)
+    base = pathlib.Path("/mnt/user/appdata")
+    if not path.is_absolute() or path.parent != base or path.name in ("", ".", ".."):
+        raise ValueError("new stock appdata must be one explicit directory under /mnt/user/appdata")
+    for ancestor in (path, *path.parents):
+        if ancestor.is_symlink():
+            raise ValueError("stock appdata must not traverse symlinks")
+    if path.exists() and (not path.is_dir() or any(path.iterdir())) and not resume:
+        raise ValueError("stock appdata must be absent or empty; no implicit migration")
+    if resume and not (path / "server/.stock-container").is_file():
+        raise ValueError("resume requires an already initialized stock marker")
+
+
+def configured_addresses(container):
+    return [item.get("IPAddress") or (item.get("IPAMConfig") or {}).get("IPv4Address")
+            for item in container["NetworkSettings"]["Networks"].values()]
+
+
+def create_command(old, name, image, env_file, stock_appdata=None, reuse_stock_appdata=False):
     config = old["Config"]
     host = old["HostConfig"]
     networks = old["NetworkSettings"]["Networks"]
@@ -85,9 +137,21 @@ def create_command(old, name, image, env_file):
     endpoint = networks.get(network_name, {})
 
     command = ["docker", "create", "--name", name, "--env-file", str(env_file)]
+    if stock_appdata:
+        # Stock can synchronously identify a large existing media library on
+        # first boot before opening its service socket. Preserve the real
+        # health predicate, allowing a bounded cold-import grace (successful
+        # checks become healthy immediately, not after the entire interval).
+        command.extend(("--health-start-period", "15m"))
+    for key, value in (config.get("Labels") or {}).items():
+        # Retain Unraid UI ownership/icon settings, never stale Core/image
+        # metadata (the replacement image supplies its own stock labels).
+        if key.startswith("net.unraid."):
+            command.extend(("--label", f"{key}={value}"))
     command.extend(("--network", network_name))
-    if endpoint.get("IPAddress"):
-        command.extend(("--ip", endpoint["IPAddress"]))
+    address = endpoint.get("IPAddress") or (endpoint.get("IPAMConfig") or {}).get("IPv4Address")
+    if address:
+        command.extend(("--ip", address))
     if endpoint.get("GlobalIPv6Address"):
         command.extend(("--ip6", endpoint["GlobalIPv6Address"]))
     if endpoint.get("MacAddress"):
@@ -101,14 +165,15 @@ def create_command(old, name, image, env_file):
         if restart_name == "on-failure" and maximum:
             policy = f"{restart_name}:{maximum}"
         command.extend(("--restart", policy))
-    if host.get("Privileged"):
+    if host.get("Privileged") and not stock_appdata:
         command.append("--privileged")
     if host.get("ReadonlyRootfs"):
         command.append("--read-only")
     if host.get("ShmSize"):
         command.extend(("--shm-size", str(host["ShmSize"])))
 
-    add_many(command, "--volume", host.get("Binds"))
+    bindings = stock_binds(host.get("Binds"), stock_appdata, reuse_stock_appdata) if stock_appdata else host.get("Binds")
+    add_many(command, "--volume", bindings)
     for device in host.get("Devices") or []:
         value = f"{device['PathOnHost']}:{device['PathInContainer']}"
         permissions = device.get("CgroupPermissions")
@@ -222,6 +287,11 @@ def main():
     parser.add_argument("--image", required=True)
     parser.add_argument("--expected-ip", required=True)
     parser.add_argument("--backup-dir", required=True)
+    parser.add_argument("--stock-appdata", help="explicit clean stock directory; never copies existing appdata")
+    parser.add_argument("--resume-stock-appdata", action="store_true",
+                        help="explicitly resume marked stock appdata after verifying its protected binaries")
+    parser.add_argument("--allow-stopped", action="store_true",
+                        help="start a replacement for an already stopped test server; preserve stopped rollback on failure")
     parser.add_argument("--health-timeout", type=int, default=180)
     parser.add_argument(
         "--verification-soak-seconds",
@@ -241,6 +311,8 @@ def main():
         metavar="NAME=VALUE",
         help="replace or add one environment value in the recreated test container",
     )
+    parser.add_argument('--unset-env', action='append', default=[], metavar='NAME',
+                        help='explicitly remove one environment override, e.g. restore an absent test-only JAVAOPTS')
     args = parser.parse_args()
 
     if args.verification_soak_seconds < 0:
@@ -252,12 +324,29 @@ def main():
         raise SystemExit("this commissioning helper is restricted to the Vibe test container")
 
     old = inspect_container(args.container)
-    if old["State"].get("Status") != "running":
+    was_running = old["State"].get("Status") == "running"
+    if not was_running and not (args.allow_stopped and old["State"].get("Status") in ("exited", "created")):
         raise SystemExit("test container must be running before replacement")
-    current_ips = [item.get("IPAddress") for item in old["NetworkSettings"]["Networks"].values()]
+    current_ips = configured_addresses(old)
     if args.expected_ip not in current_ips:
         raise SystemExit(f"expected IP {args.expected_ip} not assigned to the test container")
-    run("docker", "image", "inspect", args.image)
+    new_image = json.loads(run("docker", "image", "inspect", args.image).stdout)[0]
+    if args.stock_appdata:
+        if (new_image["Config"].get("Labels") or {}).get("org.opensagetv.vibe.core.flavor") != "stock":
+            raise SystemExit("clean stock appdata switch requires a verified stock image")
+        validate_stock_appdata(args.stock_appdata, args.resume_stock_appdata)
+        same_appdata = any(binding.split(":")[:2] == [args.stock_appdata, "/opt/sagetv"]
+                           for binding in old["HostConfig"].get("Binds") or [])
+        if same_appdata and (not args.resume_stock_appdata or
+                (old["Config"].get("Labels") or {}).get("org.opensagetv.vibe.core.flavor") != "stock"):
+            raise SystemExit("same appdata requires explicit resume of an already stock container")
+        stock_binds(old["HostConfig"].get("Binds"), args.stock_appdata, args.resume_stock_appdata)
+        if args.resume_stock_appdata:
+            run("docker", "run", "--rm", "--network", "none", "--entrypoint", "bash",
+                "--mount", f"type=bind,source={args.stock_appdata},target=/verify,readonly",
+                args.image, "-euc", 'cd /verify/server; sha256sum --quiet --check /usr/local/share/sagetv-stock/protected.sha256')
+    elif (new_image["Config"].get("Labels") or {}).get("org.opensagetv.vibe.core.flavor") == "stock":
+        raise SystemExit("stock conversion requires explicit separate --stock-appdata")
     old_image_id = old.get("Image")
 
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -268,17 +357,24 @@ def main():
     inspect_path.write_text(json.dumps(old, indent=2) + "\n")
     inspect_path.chmod(0o600)
     env_path = backup_dir / f".{rollback}.env"
-    environment = override_environment(old["Config"].get("Env"), args.set_env)
+    prior_environment = old["Config"].get("Env") or []
+    if args.stock_appdata:
+        prior_environment = stock_environment(prior_environment)
+    environment = override_environment(prior_environment, args.set_env, args.unset_env)
     env_path.write_text("\n".join(environment) + "\n")
     env_path.chmod(0o600)
 
     replacement_created = False
     old_renamed = False
     try:
-        run("docker", "stop", "--time", "30", args.container, capture=False)
+        if was_running:
+            run("docker", "stop", "--time", "30", args.container, capture=False)
+        else:
+            print("PRIOR SERVER ALREADY STOPPED: no running process interrupted; no recording-idle API claim")
         run("docker", "rename", args.container, rollback, capture=False)
         old_renamed = True
-        command = create_command(old, args.container, args.image, env_path)
+        command = create_command(old, args.container, args.image, env_path, args.stock_appdata,
+                                 args.resume_stock_appdata)
         run(*command, capture=False)
         replacement_created = True
         run("docker", "start", args.container, capture=False)
@@ -293,12 +389,22 @@ def main():
         current = wait_stably_healthy(
             args.container, args.expected_ip, args.verification_soak_seconds
         )
+        if args.stock_appdata:
+            run("docker", "exec", args.container, "bash", "-euc",
+                'cd "$SAGETV_HOME"; sha256sum --check /usr/local/share/sagetv-stock/protected.sha256',
+                capture=False)
     except Exception:
         if replacement_created:
+            failed_logs = run("docker", "logs", args.container, check=False)
+            failure_path = backup_dir / f"{rollback}.replacement.log"
+            failure_path.write_text((failed_logs.stdout or "") + (failed_logs.stderr or ""))
+            failure_path.chmod(0o600)
+            print(f"FAILED REPLACEMENT LOG: {failure_path}")
             run("docker", "rm", "--force", args.container, capture=False, check=False)
         if old_renamed:
             run("docker", "rename", rollback, args.container, capture=False, check=False)
-            run("docker", "start", args.container, capture=False, check=False)
+            if was_running:
+                run("docker", "start", args.container, capture=False, check=False)
         raise
     finally:
         env_path.unlink(missing_ok=True)

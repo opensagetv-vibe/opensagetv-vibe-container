@@ -18,6 +18,55 @@ def completed(stdout="", returncode=0):
 
 
 class RecreateUnraidContainerTests(unittest.TestCase):
+    def test_explicit_environment_restore_removes_only_test_override(self):
+        source=['PUID=99','JAVAOPTS=-Dtest=true','OTHER=preserved']
+        self.assertEqual(['PUID=99','OTHER=preserved'],MODULE.override_environment(source,[],['JAVAOPTS']))
+        self.assertEqual('JAVAOPTS=-Dtest=true',source[1])
+        self.assertEqual(source,MODULE.override_environment(source,[]))
+
+    def test_environment_removal_rejects_invalid_or_ambiguous_names(self):
+        with self.assertRaises(ValueError):MODULE.override_environment([],[],['BAD=NAME'])
+        with self.assertRaises(ValueError):MODULE.override_environment([],['JAVAOPTS=new'],['JAVAOPTS'])
+
+    def test_added_temporary_environment_roundtrips_to_absent(self):
+        source=['PUID=99','OTHER=preserved']
+        changed=MODULE.override_environment(source,['JAVAOPTS=-Dtest=true'])
+        self.assertEqual(source,MODULE.override_environment(changed,[],['JAVAOPTS']))
+
+    def test_stock_conversion_changes_only_appdata_and_drops_old_seeding_policy(self):
+        original = ["/mnt/user:/unraid", "/mnt/user/appdata/old:/opt/sagetv:rw", "/mnt/user/media:/var/media"]
+        revised = MODULE.stock_binds(original, "/mnt/user/appdata/new-stock")
+        self.assertEqual([original[0], "/mnt/user/appdata/new-stock:/opt/sagetv:rw", original[2]], revised)
+        self.assertEqual(original[1], "/mnt/user/appdata/old:/opt/sagetv:rw")
+        with self.assertRaises(ValueError): MODULE.stock_binds(original, "/mnt/user/appdata/old")
+        self.assertEqual(original, MODULE.stock_binds(original, "/mnt/user/appdata/old", reuse=True))
+        with self.assertRaises(ValueError): MODULE.stock_binds([], "/mnt/user/appdata/new-stock")
+        self.assertEqual(["PUID=99", "NVIDIA_DRIVER_CAPABILITIES=video"], MODULE.stock_environment([
+            "PUID=99", "MCP_RESET_FROM_IMAGE=true", "XMLTV_ENABLED=true", "PATH=old", "NVIDIA_DRIVER_CAPABILITIES=video"]))
+
+    def test_stopped_container_static_address_is_not_lost(self):
+        container = {"NetworkSettings": {"Networks": {"br0": {"IPAddress": "", "IPAMConfig": {"IPv4Address": "192.0.2.20"}}}}}
+        self.assertEqual(["192.0.2.20"], MODULE.configured_addresses(container))
+
+    def test_stock_create_preserves_lan_media_and_unraid_without_privileged_core_labels(self):
+        original = {
+            "Config": {"Labels": {"net.unraid.docker.managed": "dockerman", "org.opensagetv.vibe.core.flavor": "vibe"}},
+            "HostConfig": {"NetworkMode": "br0", "Privileged": True,
+                           "Binds": ["/mnt/user/appdata/old:/opt/sagetv", "/mnt/user/media:/var/media"],
+                           "Devices": [{"PathOnHost": "/dev/dri", "PathInContainer": "/dev/dri", "CgroupPermissions": "rwm"}]},
+            "NetworkSettings": {"Networks": {"br0": {"IPAddress": "", "IPAMConfig": {"IPv4Address": "192.0.2.20"}}}},
+        }
+        command = MODULE.create_command(original, "test", "stock", "env", "/mnt/user/appdata/new")
+        self.assertIn("192.0.2.20", command)
+        self.assertIn("/mnt/user/appdata/new:/opt/sagetv", command)
+        self.assertIn("/mnt/user/media:/var/media", command)
+        self.assertIn("/dev/dri:/dev/dri:rwm", command)
+        self.assertIn("net.unraid.docker.managed=dockerman", command)
+        self.assertIn("--health-start-period", command)
+        self.assertIn("15m", command)
+        self.assertNotIn("--privileged", command)
+        self.assertNotIn("org.opensagetv.vibe.core.flavor=vibe", command)
+
     def test_image_ownership_rejects_any_non_vibe_tag(self):
         self.assertTrue(
             MODULE.image_is_vibe_owned(

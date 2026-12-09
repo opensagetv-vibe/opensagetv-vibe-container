@@ -1,0 +1,444 @@
+STOCK-017 experimental, default-off MPEG-2 backend. Public DXVA ABI; MIT.
+Enable only with D3D12_MPEG2_EXPERIMENTAL=1 in an isolated WSL profile.
+RTX2060 prototype proof is not Intel/AMD or consumer qualification.
+
+--- /dev/null
++++ b/src/gallium/drivers/d3d12/d3d12_video_dec_mpeg2.h
+@@ -0,0 +1,187 @@
++/* SPDX-License-Identifier: MIT
++ * Experimental MPEG-2 VLD translation for the D3D12 Gallium backend.
++ * Structure layouts and field meanings follow Microsoft's public DXVA ABI.
++ * This header is included only by d3d12_video_dec.cpp.
++ */
++#ifndef D3D12_VIDEO_DEC_MPEG2_H
++#define D3D12_VIDEO_DEC_MPEG2_H
++
++#include "util/vl_zscan_data.h"
++
++#pragma pack(push, 1)
++struct d3d12_mpeg2_picture {
++   uint16_t decoded, deblocked, forward, backward, width_mbs_minus1, height_mbs_minus1;
++   uint8_t mb_width_minus1, mb_height_minus1, block_width_minus1, block_height_minus1;
++   uint8_t bpp_minus1, structure, second_field, intra, backward_prediction;
++   uint8_t averaging, mv_precision, chroma, scan_fixed, scan_method;
++   uint8_t readback, rounding, spatial_residual, overflow, extrapolation;
++   uint8_t deblocked_flag, deblock_confined, four_mv, obmc, bin_pb, mv_rps, reserved;
++   uint16_t fcodes, picture_extension;
++   uint8_t concealment_need, concealment_method;
++};
++struct d3d12_mpeg2_matrix {
++   uint8_t changed[4];
++   uint16_t values[4][64];
++};
++struct d3d12_mpeg2_slice {
++   uint16_t horizontal, vertical;
++   uint32_t bits, location;
++   uint8_t start_bit, reserved;
++   uint16_t mb_bit_offset, mb_count, quantizer, chopping;
++};
++#pragma pack(pop)
++static_assert(sizeof(d3d12_mpeg2_picture) == 44);
++static_assert(sizeof(d3d12_mpeg2_matrix) == 516);
++static_assert(sizeof(d3d12_mpeg2_slice) == 22);
++
++static void
++d3d12_mpeg2_store_picture(d3d12_video_decoder *dec, pipe_mpeg12_picture_desc *pic)
++{
++   d3d12_mpeg2_picture p = {};
++   /* D3D12 does not expose MPEG-2 post-processing/deblocking output. */
++   p.deblocked = 0xffff;
++   p.forward = p.backward = 0xffff;
++   p.width_mbs_minus1 = (dec->base.width + 15) / 16 - 1;
++   const unsigned height_alignment = pic->progressive_frame ? 16 : 32;
++   p.height_mbs_minus1 = (((dec->base.height + height_alignment - 1) / height_alignment * height_alignment) / 16 >> (pic->picture_structure != 3)) - 1;
++   p.mb_width_minus1 = p.mb_height_minus1 = 15;
++   p.block_width_minus1 = p.block_height_minus1 = p.bpp_minus1 = 7;
++   p.structure = pic->picture_structure;
++   p.second_field = p.structure != 3 && !pic->is_first_field;
++   p.intra = pic->picture_coding_type == 1;
++   p.backward_prediction = pic->picture_coding_type == 3;
++   p.chroma = p.scan_fixed = 1;
++   p.scan_method = pic->alternate_scan;
++   p.fcodes = ((pic->f_code[0][0] + 1) << 12) | ((pic->f_code[0][1] + 1) << 8) |
++              ((pic->f_code[1][0] + 1) << 4) | (pic->f_code[1][1] + 1);
++   p.picture_extension = (pic->intra_dc_precision << 14) | (p.structure << 12) |
++      (pic->top_field_first << 11) | (pic->frame_pred_frame_dct << 10) |
++      (pic->concealment_motion_vectors << 9) | (pic->q_scale_type << 8) |
++      (pic->intra_vlc_format << 7) | (pic->alternate_scan << 6) |
++      (pic->repeat_first_field << 5) | (pic->progressive_frame << 4) |
++      (pic->progressive_frame << 3);
++   d3d12_video_decoder_store_dxva_picparams_in_picparams_buffer(dec, &p, sizeof(p));
++
++   d3d12_mpeg2_matrix matrix = {};
++   /* Undo the VA frontend's reverse_inverse_zscan: Gallium's MPEG-2 matrix
++    * is transposed raster order; DXVA requires the original zigzag order. */
++   for (unsigned i = 0; i < 4; i++) {
++      const uint8_t *values = i % 2 ? pic->non_intra_matrix : pic->intra_matrix;
++      matrix.changed[i] = values != nullptr;
++      if (values)
++         for (unsigned j = 0; j < 64; j++) {
++            unsigned scan = vl_zscan_normal[j];
++            matrix.values[i][j] = values[(scan % 8) * 8 + scan / 8];
++         }
++   }
++   auto &flight = dec->m_inflightResourcesPool[d3d12_video_decoder_pool_current_index(dec)];
++   flight.qp_matrix_frame_argument_enabled = true;
++   d3d12_video_decoder_store_dxva_qmatrix_in_qmatrix_buffer(dec, &matrix, sizeof(matrix));
++}
++
++static void
++d3d12_mpeg2_refresh_references(d3d12_video_decoder *dec)
++{
++   auto p = d3d12_video_decoder_get_current_dxva_picparams<d3d12_mpeg2_picture>(dec);
++   auto &mgr = dec->m_spDPBManager;
++   mgr->mark_all_references_as_unused();
++   /* Retain both upper-layer references, including one needed by a later B frame. */
++   for (unsigned i = 0; i < 2; i++)
++      if (dec->m_pCurrentReferenceTargets[i])
++         mgr->mark_reference_in_use(mgr->get_index7bits(dec->m_pCurrentReferenceTargets[i]));
++   if (!p->intra && dec->m_pCurrentReferenceTargets[0])
++      p->forward = mgr->get_index7bits(dec->m_pCurrentReferenceTargets[0]);
++   if (p->backward_prediction && dec->m_pCurrentReferenceTargets[1])
++      p->backward = mgr->get_index7bits(dec->m_pCurrentReferenceTargets[1]);
++   mgr->release_unused_references_texture_memory();
++   p->decoded = mgr->get_index7bits(dec->m_pCurrentDecodeTarget);
++}
++
++static void
++d3d12_mpeg2_prepare_references(d3d12_video_decoder *dec, ID3D12Resource *texture, uint32_t subresource)
++{
++   auto p = d3d12_video_decoder_get_current_dxva_picparams<d3d12_mpeg2_picture>(dec);
++   p->decoded = dec->m_spDPBManager->store_future_reference(p->decoded, dec->m_spVideoDecoderHeap, texture, subresource);
++   /* Reuse the manager's full-width index/barrier template, not a 7-bit bitfield. */
++   struct entry { uint16_t Index7Bits; } refs[2] = {{p->forward}, {p->backward}};
++   dec->m_spDPBManager->update_entries(refs, dec->m_transitionsStorage);
++   p->forward = refs[0].Index7Bits;
++   p->backward = refs[1].Index7Bits;
++   if (!dec->m_transitionsStorage.empty())
++      dec->m_spDecodeCommandList->ResourceBarrier(dec->m_transitionsStorage.size(), dec->m_transitionsStorage.data());
++   for (auto barrier : dec->m_transitionsStorage) {
++      std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
++      dec->m_transitionsBeforeCloseCmdList.push_back(barrier);
++   }
++}
++
++/* Only bounded slice-header parsing is done on CPU; MPEG-2 VLD stays on GPU. */
++static void
++d3d12_mpeg2_prepare_slices(d3d12_video_decoder *dec)
++{
++   auto &flight = dec->m_inflightResourcesPool[d3d12_video_decoder_pool_current_index(dec)];
++   auto &data = flight.m_stagingDecodeBitstream;
++   std::vector<d3d12_mpeg2_slice> slices;
++   std::vector<unsigned> starts;
++   for (unsigned i = 0; i + 4 < data.size(); i++)
++      if (!data[i] && !data[i+1] && data[i+2] == 1 && data[i+3] >= 1 && data[i+3] <= 0xaf)
++         starts.push_back(i);
++   const unsigned mb_width = (dec->base.width + 15) / 16;
++   const auto p = d3d12_video_decoder_get_current_dxva_picparams<d3d12_mpeg2_picture>(dec);
++   const unsigned mb_count = mb_width * (p->height_mbs_minus1 + 1);
++   if (starts.empty() || starts.size() > 4096) {
++      flight.m_SliceControlBuffer.clear();
++      return;
++   }
++   for (unsigned i = 0; i < starts.size(); i++) {
++      unsigned start = starts[i], end = i + 1 < starts.size() ? starts[i+1] : data.size();
++      unsigned bit = (start + 4) * 8;
++      bool valid = true;
++      auto read = [&](unsigned count) -> unsigned {
++         unsigned v = 0;
++         if (bit + count > end * 8) { valid = false; return 0; }
++         while (count--) { v = (v << 1) | ((data[bit / 8] >> (7 - bit % 8)) & 1); bit++; }
++         return v;
++      };
++      d3d12_mpeg2_slice s = {};
++      s.location = start;
++      s.bits = (end - start) * 8;
++      s.vertical = data[start + 3] - 1;
++      if (dec->base.height > 2800) s.vertical += read(3) << 7;
++      s.quantizer = read(5);
++      while (valid && read(1)) read(8);
++      s.mb_bit_offset = bit - start * 8;
++      /* Table B-1: macroblock_address_increment; do not consume MB payload. */
++      static const uint16_t codes[33] = {1,3,2,3,2,3,2,7,6,11,10,9,8,7,6,23,22,21,20,19,18,35,34,33,32,31,30,29,28,27,26,25,24};
++      static const uint8_t lengths[33] = {1,3,3,4,4,5,5,7,7,8,8,8,8,8,8,10,10,10,10,10,10,11,11,11,11,11,11,11,11,11,11,11,11};
++      unsigned increment = 0;
++      bool found = false;
++      while (valid && !found) {
++         unsigned code = 0;
++         for (unsigned n = 1; n <= 11 && valid; n++) {
++            code = (code << 1) | read(1);
++            for (unsigned v = 0; v < 33; v++)
++               if (lengths[v] == n && codes[v] == code) { increment += v + 1; found = true; break; }
++            if (found) break;
++            if (n == 11 && code == 8) increment += 33;
++            else if (n == 11 && code != 15) valid = false;
++         }
++      }
++      if (!valid || !found || !s.quantizer || increment == 0 || increment > mb_width) {
++         debug_printf("D3D12 MPEG-2: malformed/unsupported slice header\n");
++         flight.m_SliceControlBuffer.clear();
++         return;
++      }
++      s.horizontal = increment - 1;
++      s.mb_count = s.vertical * mb_width + s.horizontal; /* absolute start until next pass */
++      slices.push_back(s);
++   }
++   for (unsigned i = 0; i < slices.size(); i++) {
++      unsigned next = i + 1 < slices.size() ? slices[i+1].mb_count : mb_count;
++      if (next <= slices[i].mb_count) { flight.m_SliceControlBuffer.clear(); return; }
++      slices[i].mb_count = next - slices[i].mb_count;
++   }
++   flight.m_SliceControlBuffer.resize(slices.size() * sizeof(d3d12_mpeg2_slice));
++   memcpy(flight.m_SliceControlBuffer.data(), slices.data(), flight.m_SliceControlBuffer.size());
++}
++#endif
+--- a/src/gallium/drivers/d3d12/d3d12_video_dec.cpp
++++ b/src/gallium/drivers/d3d12/d3d12_video_dec.cpp
+@@ -27,6 +27,9 @@
+ #include "d3d12_screen.h"
+ #include "d3d12_surface.h"
+ #include "d3d12_video_dec.h"
++#if VIDEO_CODEC_MPEG12DEC
++#include "d3d12_video_dec_mpeg2.h"
++#endif
+ #if VIDEO_CODEC_H264DEC
+ #include "d3d12_video_dec_h264.h"
+ #endif
+@@ -384,6 +387,11 @@
+ #if D3D12_VIDEO_ANY_DECODER_ENABLED
+    pD3D12Dec->m_pCurrentDecodeTarget = target;
+    switch (pD3D12Dec->m_d3d12DecProfileType) {
++#if VIDEO_CODEC_MPEG12DEC
++      case d3d12_video_decode_profile_type_mpeg2:
++         pD3D12Dec->m_pCurrentReferenceTargets = ((pipe_mpeg12_picture_desc *)picture)->ref;
++         break;
++#endif
+ #if VIDEO_CODEC_H264DEC
+       case d3d12_video_decode_profile_type_h264:
+       {
+@@ -459,6 +467,9 @@
+    assert(inFlightResources.m_stagingDecodeBitstream.size() >
+           0);   // Make sure the staging wasn't cleared yet in end_frame
+    d3d12_video_decoder_prepare_dxva_slices_control(pD3D12Dec, picture);
++   if (pD3D12Dec->m_d3d12DecProfileType == d3d12_video_decode_profile_type_mpeg2 &&
++       inFlightResources.m_SliceControlBuffer.empty())
++      return 1;
+    assert(inFlightResources.m_SliceControlBuffer.size() > 0);
+ 
+    ///
+@@ -1110,6 +1121,11 @@
+    [[maybe_unused]] uint32_t currentFrameDPBEntrySubresource = fReferenceOnly ? *pRefOnlyOutSubresourceIndex : *pOutSubresourceIndex;
+ #if D3D12_VIDEO_ANY_DECODER_ENABLED
+    switch (pD3D12Dec->m_d3d12DecProfileType) {
++#if VIDEO_CODEC_MPEG12DEC
++      case d3d12_video_decode_profile_type_mpeg2:
++         d3d12_mpeg2_prepare_references(pD3D12Dec, pCurrentFrameDPBEntry, currentFrameDPBEntrySubresource);
++         break;
++#endif
+ #if VIDEO_CODEC_H264DEC
+       case d3d12_video_decode_profile_type_h264:
+       {
+@@ -1164,8 +1180,17 @@
+    ID3D12Resource *pPipeD3D12DstResource = d3d12_resource_resource(pD3D12VideoBuffer->texture);
+    D3D12_RESOURCE_DESC outputResourceDesc = GetDesc(pPipeD3D12DstResource);
+ 
++   bool fieldBased = pD3D12VideoBuffer->base.interlaced;
++#if VIDEO_CODEC_MPEG12DEC
++   if (pD3D12Dec->m_d3d12DecProfileType == d3d12_video_decode_profile_type_mpeg2) {
++      /* Coding a field is distinct from storing separate field-array layers.
++       * D3D12 outputs ordinary interleaved NV12, even for interlaced MPEG-2. */
++      auto pic = d3d12_video_decoder_get_current_dxva_picparams<d3d12_mpeg2_picture>(pD3D12Dec);
++      fieldBased = pic->structure != 3;
++   }
++#endif
+    D3D12_VIDEO_FRAME_CODED_INTERLACE_TYPE interlaceTypeRequested =
+-      pD3D12VideoBuffer->base.interlaced ? D3D12_VIDEO_FRAME_CODED_INTERLACE_TYPE_FIELD_BASED : D3D12_VIDEO_FRAME_CODED_INTERLACE_TYPE_NONE;
++      fieldBased ? D3D12_VIDEO_FRAME_CODED_INTERLACE_TYPE_FIELD_BASED : D3D12_VIDEO_FRAME_CODED_INTERLACE_TYPE_NONE;
+    if ((pD3D12Dec->m_decodeFormat != outputResourceDesc.Format) ||
+        (pD3D12Dec->m_decoderDesc.Configuration.InterlaceType != interlaceTypeRequested)) {
+       // Copy current pD3D12Dec->m_decoderDesc, modify decodeprofile and re-create decoder.
+@@ -1249,6 +1274,11 @@
+ {
+ #if D3D12_VIDEO_ANY_DECODER_ENABLED
+    switch (pD3D12Dec->m_d3d12DecProfileType) {
++#if VIDEO_CODEC_MPEG12DEC
++      case d3d12_video_decode_profile_type_mpeg2:
++         d3d12_mpeg2_refresh_references(pD3D12Dec);
++         break;
++#endif
+ #if VIDEO_CODEC_H264DEC
+       case d3d12_video_decode_profile_type_h264:
+       {
+@@ -1291,6 +1321,15 @@
+ 
+ #if D3D12_VIDEO_ANY_DECODER_ENABLED
+    switch (pD3D12Dec->m_d3d12DecProfileType) {
++#if VIDEO_CODEC_MPEG12DEC
++      case d3d12_video_decode_profile_type_mpeg2:
++      {
++         auto pic = d3d12_video_decoder_get_current_dxva_picparams<d3d12_mpeg2_picture>(pD3D12Dec);
++         *pWidth = (pic->width_mbs_minus1 + 1) * 16;
++         *pHeight = (pic->height_mbs_minus1 + 1) * 16 * (pic->structure == 3 ? 1 : 2);
++         *pMaxDPB = 3;
++      } break;
++#endif
+ #if VIDEO_CODEC_H264DEC
+       case d3d12_video_decode_profile_type_h264:
+       {
+@@ -1348,6 +1387,11 @@
+    auto &inFlightResources = pD3D12Dec->m_inflightResourcesPool[d3d12_video_decoder_pool_current_index(pD3D12Dec)];
+    inFlightResources.qp_matrix_frame_argument_enabled = false;
+    switch (profileType) {
++#if VIDEO_CODEC_MPEG12DEC
++      case d3d12_video_decode_profile_type_mpeg2:
++         d3d12_mpeg2_store_picture(codec, (pipe_mpeg12_picture_desc *)picture);
++         break;
++#endif
+ #if VIDEO_CODEC_H264DEC
+       case d3d12_video_decode_profile_type_h264:
+       {
+@@ -1437,6 +1481,11 @@
+    d3d12_video_decode_profile_type profileType =
+       d3d12_video_decoder_convert_pipe_video_profile_to_profile_type(pD3D12Dec->base.profile);
+    switch (profileType) {
++#if VIDEO_CODEC_MPEG12DEC
++      case d3d12_video_decode_profile_type_mpeg2:
++         d3d12_mpeg2_prepare_slices(pD3D12Dec);
++         break;
++#endif
+ #if VIDEO_CODEC_H264DEC
+       case d3d12_video_decode_profile_type_h264:
+       {
+@@ -1549,6 +1598,9 @@
+ d3d12_video_decoder_convert_pipe_video_profile_to_profile_type(enum pipe_video_profile profile)
+ {
+    switch (profile) {
++      case PIPE_VIDEO_PROFILE_MPEG2_SIMPLE:
++      case PIPE_VIDEO_PROFILE_MPEG2_MAIN:
++         return d3d12_video_decode_profile_type_mpeg2;
+       case PIPE_VIDEO_PROFILE_MPEG4_AVC_BASELINE:
+       case PIPE_VIDEO_PROFILE_MPEG4_AVC_CONSTRAINED_BASELINE:
+       case PIPE_VIDEO_PROFILE_MPEG4_AVC_MAIN:
+@@ -1575,6 +1627,9 @@
+ d3d12_video_decoder_convert_pipe_video_profile_to_d3d12_profile(enum pipe_video_profile profile)
+ {
+    switch (profile) {
++      case PIPE_VIDEO_PROFILE_MPEG2_SIMPLE:
++      case PIPE_VIDEO_PROFILE_MPEG2_MAIN:
++         return D3D12_VIDEO_DECODE_PROFILE_MPEG2;
+       case PIPE_VIDEO_PROFILE_MPEG4_AVC_BASELINE:
+       case PIPE_VIDEO_PROFILE_MPEG4_AVC_CONSTRAINED_BASELINE:
+       case PIPE_VIDEO_PROFILE_MPEG4_AVC_MAIN:
+@@ -1602,6 +1657,10 @@
+ {
+ #if D3D12_VIDEO_ANY_DECODER_ENABLED
+    switch (profileType) {
++#if VIDEO_CODEC_MPEG12DEC
++      case d3d12_video_decode_profile_type_mpeg2:
++         return D3D12_VIDEO_DECODE_PROFILE_MPEG2;
++#endif
+ #if VIDEO_CODEC_H264DEC
+       case d3d12_video_decode_profile_type_h264:
+          return D3D12_VIDEO_DECODE_PROFILE_H264;
+--- a/src/gallium/drivers/d3d12/d3d12_video_types.h
++++ b/src/gallium/drivers/d3d12/d3d12_video_types.h
+@@ -40,7 +40,7 @@
+ #include <wrl/client.h>
+ using Microsoft::WRL::ComPtr;
+ 
+-#define D3D12_VIDEO_ANY_DECODER_ENABLED (VIDEO_CODEC_H264DEC || VIDEO_CODEC_H265DEC || VIDEO_CODEC_AV1DEC || VIDEO_CODEC_VP9DEC)
++#define D3D12_VIDEO_ANY_DECODER_ENABLED (VIDEO_CODEC_MPEG12DEC || VIDEO_CODEC_H264DEC || VIDEO_CODEC_H265DEC || VIDEO_CODEC_AV1DEC || VIDEO_CODEC_VP9DEC)
+ 
+ #if !defined(_WIN32) || defined(_MSC_VER)
+ inline D3D12_VIDEO_DECODER_HEAP_DESC
+@@ -90,6 +90,7 @@
+ enum d3d12_video_decode_profile_type
+ {
+    d3d12_video_decode_profile_type_none,
++   d3d12_video_decode_profile_type_mpeg2,
+    d3d12_video_decode_profile_type_h264,
+    d3d12_video_decode_profile_type_hevc,
+    d3d12_video_decode_profile_type_av1,
+--- a/src/gallium/drivers/d3d12/d3d12_video_dec_references_mgr.cpp
++++ b/src/gallium/drivers/d3d12/d3d12_video_dec_references_mgr.cpp
+@@ -41,6 +41,8 @@
+    assert(DecodeProfileType <= d3d12_video_decode_profile_type_max_valid);
+ 
+    switch (DecodeProfileType) {
++      case d3d12_video_decode_profile_type_mpeg2:
++         return 0xffff;
+       case d3d12_video_decode_profile_type_h264:
+          return DXVA_H264_INVALID_PICTURE_INDEX;
+       case d3d12_video_decode_profile_type_hevc:
+--- a/src/gallium/drivers/d3d12/d3d12_format.c
++++ b/src/gallium/drivers/d3d12/d3d12_format.c
+@@ -618,6 +618,8 @@
+ d3d12_convert_pipe_video_profile_to_dxgi_format(enum pipe_video_profile profile)
+ {
+    switch (profile) {
++      case PIPE_VIDEO_PROFILE_MPEG2_SIMPLE:
++      case PIPE_VIDEO_PROFILE_MPEG2_MAIN:
+       case PIPE_VIDEO_PROFILE_MPEG4_AVC_BASELINE:
+       case PIPE_VIDEO_PROFILE_MPEG4_AVC_CONSTRAINED_BASELINE:
+       case PIPE_VIDEO_PROFILE_MPEG4_AVC_MAIN:
+--- a/src/gallium/drivers/d3d12/d3d12_video_screen.cpp
++++ b/src/gallium/drivers/d3d12/d3d12_video_screen.cpp
+@@ -25,6 +25,7 @@
+ #include "d3d12_video_screen.h"
+ #include "d3d12_format.h"
+ #include "util/u_video.h"
++#include "util/u_debug.h"
+ #include <directx/d3d12video.h>
+ #include <cmath>
+ 
+@@ -156,6 +157,12 @@
+    bool supportsProfile = false;
+ #if D3D12_VIDEO_ANY_DECODER_ENABLED
+    switch (profile) {
++#if VIDEO_CODEC_MPEG12DEC
++      case PIPE_VIDEO_PROFILE_MPEG2_SIMPLE:
++      case PIPE_VIDEO_PROFILE_MPEG2_MAIN:
++         supportsProfile = debug_get_bool_option("D3D12_MPEG2_EXPERIMENTAL", false);
++         break;
++#endif
+ #if VIDEO_CODEC_H264DEC
+       case PIPE_VIDEO_PROFILE_MPEG4_AVC_BASELINE:
+       case PIPE_VIDEO_PROFILE_MPEG4_AVC_EXTENDED:
+--- a/src/gallium/drivers/d3d12/d3d12_copy.cpp
++++ b/src/gallium/drivers/d3d12/d3d12_copy.cpp
+@@ -149,7 +149,7 @@
+                  D3D12_PROGRAMMABLE_SAMPLE_POSITIONS_TIER_NOT_SUPPORTED ||
+                  (!util_format_is_depth_or_stencil(dst->base.b.format) &&
+                   !util_format_is_depth_or_stencil(src->base.b.format))) &&
+-                dst->base.b.nr_samples == src->base.b.nr_samples);
++                MAX2(dst->base.b.nr_samples, 1) == MAX2(src->base.b.nr_samples, 1));
+ 
+          ctx->cmdlist->CopyTextureRegion(&dst_loc, dstx, dsty, dstz,
+                                          &src_loc, &src_box);
+--- a/src/gallium/include/pipe/p_video_state.h
++++ b/src/gallium/include/pipe/p_video_state.h
+@@ -271,6 +271,9 @@
+    unsigned full_pel_forward_vector;
+    unsigned full_pel_backward_vector;
+    unsigned num_slices;
++   unsigned repeat_first_field;
++   unsigned progressive_frame;
++   unsigned is_first_field;
+ 
+    const uint8_t *intra_matrix;
+    const uint8_t *non_intra_matrix;
+--- a/src/gallium/frontends/va/picture_mpeg12.c
++++ b/src/gallium/frontends/va/picture_mpeg12.c
+@@ -71,9 +71,9 @@
+       mpeg2->picture_coding_extension.bits.intra_vlc_format;
+    context->desc.mpeg12.alternate_scan =
+       mpeg2->picture_coding_extension.bits.alternate_scan;
+-   /*repeat_first_field*/
+-   /*progressive_frame*/
+-   /*is_first_field*/
++   context->desc.mpeg12.repeat_first_field = mpeg2->picture_coding_extension.bits.repeat_first_field;
++   context->desc.mpeg12.progressive_frame = mpeg2->picture_coding_extension.bits.progressive_frame;
++   context->desc.mpeg12.is_first_field = mpeg2->picture_coding_extension.bits.is_first_field;
+ }
+ 
+ void vlVaHandleIQMatrixBufferMPEG12(vlVaContext *context, vlVaBuffer *buf)
