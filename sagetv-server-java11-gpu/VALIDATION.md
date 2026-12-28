@@ -1,5 +1,39 @@
 # GPU image validation
 
+## JPEG ImageIO compatibility candidate, 2026-12-28
+
+The published Ubuntu OpenJDK image reproduces the Gemstone prerequisite failure:
+an isolated Java JPEG ImageIO write/read passes without `libImageLoader.so`
+preloaded, but reports no JPEG writer with the required PNG preload. Ubuntu's
+`libjavajpeg.so` depends on `libjpeg.so.8`; the stock ImageLoader exports older
+JPEG symbols. A candidate production image retaining the unchanged stock
+ImageLoader preload but using digest-pinned Temurin 11.0.33.1+1 passes the
+same preloaded Java JPEG read/write. It keeps Ubuntu 26.04 and stock SageTV
+files intact. Tested production-target image ID:
+`sha256:65b6f93b63be9c52f345fe294bcfd832bb95a8f86b2310b0a709d2682a64e578`.
+The default `final` target was also built with the same production filesystem
+and separately passed the preloaded Java JPEG probe; its retained local image
+ID is `sha256:90ce7b79db5f88ab53e031b6576bfaac525010036f03ab9eb0ff9dd7372ef524`.
+
+Affected tests: 27 source/unit tests pass (one host-specific skip); native
+PNG conflict reproduces without preload (exit 6) and decodes with preload
+(exit 0); preloaded Java JPEG ImageIO write/read passes; protected official
+files verify; the existing synthetic non-root group/device-open gate passes.
+All eight isolated no-GPU stock runtime gates pass, including stock software
+transcode, discovery, plugin staging/JVM restart and container restart.
+The official 9.2.19 archive's GitHub SHA256 digest was independently checked;
+its unchanged ImageLoader also passes native PNG decode and the preloaded
+Temurin JPEG ImageIO test in an isolated container. A full 9.2.19 runtime
+repeat could not download the archive from this Docker Desktop network because
+its local TLS trust chain rejects the release-asset redirect. That is a test
+environment limitation, not an image or Gemstone pass; the 9.2.18 baked
+release completed the eight runtime gates.
+The test containers/volume/network were removed by their exact owners.
+This is not a Gemstone UI, BMT cache, live client or GPU qualification. Ken's
+Unraid Gemstone/fanart check remains necessary before publishing the image.
+Temurin digest changes require repeating both image probes and affected
+runtime/plugin tests.
+
 ## Exact committed-image release check, 2026-12-19
 
 The draft-PR source at `c9efcce` built as an isolated production image with

@@ -52,6 +52,19 @@ class StockGpuContract(unittest.TestCase):
             self.assertIn(required,docker)
         self.assertNotIn('NVIDIA_VISIBLE_DEVICES=',production)
 
+    def test_imageio_runtime_keeps_png_preload_without_ubuntu_jpeg_abi(self):
+        docker=(ROOT/'Dockerfile').read_text()
+        production=docker.split('AS production',1)[1].split('FROM production AS debug')[0]
+        self.assertIn('FROM eclipse-temurin:11-jre@sha256:',docker)
+        self.assertIn('COPY --from=java-runtime /opt/java/openjdk/',production)
+        self.assertIn('JAVA_HOME=/opt/java/openjdk',production)
+        self.assertNotIn('openjdk-11-jre-headless procps',production)
+        self.assertIn('openjdk-11-jdk-headless',docker.split('FROM production AS debug',1)[1])
+        native=(ROOT/'tests/native.py').read_text()
+        self.assertIn('ImageIOProbe.java',native)
+        self.assertIn("report['jpegImageIO']",native)
+        self.assertIn('export LD_PRELOAD=',(ROOT/'rootfs/usr/local/bin/sagetv-gpu-launch').read_text())
+
     def test_nonroot_groups_hooks_and_loader_order(self):
         scripts=ROOT/'rootfs/usr/local/bin'
         entry=(scripts/'sagetv-gpu-entrypoint').read_text()

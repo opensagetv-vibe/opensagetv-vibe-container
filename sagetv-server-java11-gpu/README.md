@@ -59,7 +59,8 @@ python3 buildJava11Gpu.py template
 
 Or build directly: `docker build -t sagetvopen/sagetv-server-java11-gpu sagetv-server-java11-gpu`.
 The optional `--target debug` image includes GPU/native diagnostic tools and
-a compiler for the isolated PNG probe; it is not the normal runtime target.
+compilers for the isolated PNG and Java JPEG ImageIO probes; it is not the
+normal runtime target.
 Unit tests need Python 3.12+; the build image supplies Python itself. When the
 runtime test runs inside a reusable Docker development container, pass
 `--runner-container NAME` so it can attach only its owned test network.
@@ -228,6 +229,12 @@ Container launch code lives outside the unchanged SageTV distribution. The
 verified original ImageLoader is preloaded for the JVM to avoid the embedded
 PNG 1.2 / modern global PNG 16 symbol conflict; no global preload, Core rebuild,
 PNG asset normalization or stock binary replacement is performed.
+Ubuntu OpenJDK 11 links its Java JPEG reader to system `libjpeg.so.8`, which
+conflicts with the preloaded stock ImageLoader's JPEG 6.2 symbols. The production
+image therefore copies a digest-pinned [Eclipse Temurin Java 11 JRE](https://adoptium.net/installation/containers)
+into the same Ubuntu base instead of installing Ubuntu's OpenJDK JRE. Temurin's
+JPEG ImageIO library does not depend on system `libjpeg.so.8`. This changes the
+container's Java runtime only, not any stock SageTV application file.
 
 An independently installed/staged official update can be recognized without
 reverting it: after StageCleaner/hooks, every protected file must match the
@@ -242,8 +249,10 @@ This loader ordering is intentionally narrow and remains the main native-ABI
 maintenance risk. It applies to the verified stock ImageLoader in the SageTV
 JVM's environment, not `/etc/ld.so.preload`, host processes or a replacement
 library. Existing administrator LD_PRELOAD/LD_LIBRARY_PATH entries are retained.
-The PNG negative/positive probe and actual initial STV rendering must be rerun
-when the Ubuntu/native/font stack changes. New application releases still need
+The PNG negative/positive probe, Java JPEG read/write probe and actual initial
+STV/fanart rendering must be rerun when the Ubuntu, Temurin or native/font stack
+changes. An isolated probe does not replace a live Gemstone/BMT test.
+New application releases still need
 affected qualification; latest is an update policy, not all-version certification.
 
 ## Maintainer build/publish integration

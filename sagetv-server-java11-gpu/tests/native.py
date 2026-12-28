@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Disposable PNG ABI and synthetic numeric GPU-group gates; not GPU playback."""
+"""Disposable PNG/JPEG ABI and synthetic GPU-group gates; not GPU playback."""
 import argparse,json,subprocess,tempfile,time,uuid
 from pathlib import Path
 def command(*args,check=True):
@@ -13,7 +13,7 @@ def main():
     p.add_argument('--output',type=Path,required=True);a=p.parse_args()
     if a.output.exists():p.error('Unique output required')
     token=uuid.uuid4().hex[:12];label='org.sagetv.gpu.native';owned=[]
-    report=dict(passed=False,scope='PNG native decode and synthetic mapped-group handling; not a GPU or STV matrix')
+    report=dict(passed=False,scope='Native PNG, Java JPEG ImageIO and synthetic mapped-group handling; not a GPU or STV matrix')
     try:
         name='sagetv-gpu-png-'+token
         # Explicit command on the created container instead of modifying image/Core.
@@ -39,6 +39,19 @@ def main():
         positive=command('exec','-e','LD_LIBRARY_PATH='+base,'-e','LD_PRELOAD='+base+'/libImageLoader.so',
                          name,'/tmp/png-probe',base+'/libImageLoader.so',png)
         report['png']=dict(negativeExit=negative.returncode,positiveExit=positive.returncode,positive=positive.stdout.strip())
+        command('cp',Path(__file__).with_name('ImageIOProbe.java'),name+':/tmp/ImageIOProbe.java')
+        command('exec',name,'/usr/lib/jvm/java-11-openjdk-amd64/bin/javac','-d','/tmp','/tmp/ImageIOProbe.java')
+        production='sagetv-gpu-jpeg-'+token
+        command('create','--name',production,'--label',label+'='+token,'--network','none',
+                '--entrypoint','sleep',a.production,'300');owned.append(production)
+        command('start',production)
+        with tempfile.TemporaryDirectory(prefix='sagetv-jpeg-probe-') as tmp:
+            compiled=Path(tmp)/'ImageIOProbe.class'
+            command('cp',name+':/tmp/ImageIOProbe.class',compiled)
+            command('cp',compiled,production+':/tmp/ImageIOProbe.class')
+        jpeg=command('exec','-e','LD_LIBRARY_PATH='+base,'-e','LD_PRELOAD='+base+'/libImageLoader.so',
+                     production,'bash','-ec','exec "$JAVA_HOME/bin/java" -Djava.awt.headless=true -cp /tmp ImageIOProbe')
+        report['jpegImageIO']=jpeg.stdout.strip()
         command('exec',name,'bash','-ec','cd /usr/local/share/sagetv-dist; sha256sum --quiet -c /usr/local/share/sagetv-stock/protected.sha256')
         group='sagetv-gpu-group-'+token
         command('create','--name',group,'--label',label+'='+token,'--network','none','--entrypoint','/usr/bin/tini',
